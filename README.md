@@ -177,7 +177,7 @@ fetched from jsDelivr at runtime.
 **Run the tests** (parser only, no browser needed):
 
 ```bash
-node --test tests/id-parse.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ## Privacy

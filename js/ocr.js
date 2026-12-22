@@ -92,22 +92,55 @@
   var LABELS = [
     { key: 'name', ar: ['الاسم'], en: ['name'], multiline: false },
     { key: 'address', ar: ['العنوان'], en: ['address'], multiline: true },
-    { key: 'birthPlace', ar: ['محل الميلاد', 'محل الميلاد'], en: ['place of birth'], multiline: false },
-    { key: 'job', ar: ['المهنه', 'الوظيفه'], en: ['occupation', 'profession'], multiline: false },
-    { key: 'marital', ar: ['الحاله الاجتماعيه'], en: ['marital'], multiline: false },
-    { key: 'religion', ar: ['الديانه'], en: ['religion'], multiline: false },
-    { key: 'issue', ar: ['جهه الاصدار'], en: ['issuing'], multiline: false },
-    { key: 'expiry', ar: ['تاريخ الانتهاء', 'الانتهاء'], en: ['expiry', 'expires'], multiline: false }
+    { key: 'birthPlace', ar: ['محل الميلاد'], en: ['place of birth'], multiline: false },
+    { key: 'job', ar: ['المهنة', 'الوظيفة'], en: ['occupation', 'profession'], multiline: false },
+    { key: 'marital', ar: ['الحالة الاجتماعية'], en: ['marital'], multiline: false },
+    { key: 'religion', ar: ['الديانة'], en: ['religion'], multiline: false },
+    { key: 'issue', ar: ['جهة الإصدار'], en: ['issuing'], multiline: false },
+    { key: 'expiry', ar: ['تاريخ الانتهاء'], en: ['expiry', 'expires'], multiline: false }
   ];
 
-  function labelFor(normLine) {
-    for (var i = 0; i < LABELS.length; i++) {
-      var label = LABELS[i];
-      var all = label.ar.concat(label.en);
-      for (var j = 0; j < all.length; j++) {
-        var l = all[j];
-        var idx = normLine.indexOf(l);
-        if (idx !== -1 && idx <= 6) return { label: label, at: idx, len: l.length };
+  var SEP = '[\\s:.\\-\\u0640\\u200e\\u200f]*';
+
+  function escapeRe(c) {
+    return c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /* A label match that tolerates separators between letters and the common
+     letter variants (أ/إ/آ for ا, ى for ي, ة for ه), so the index it reports is
+     a real index in the raw line. Matching on a normalised copy instead would
+     shift every index and slice the value in the wrong place. */
+  function labelPattern(label) {
+    var out = '';
+    for (var i = 0; i < label.length; i++) {
+      var c = label.charAt(i);
+      if (c === ' ') continue;
+      var cls;
+      if (c === 'ا') cls = '[اأإآ]';
+      else if (c === 'ي') cls = '[يى]';
+      else if (c === 'ه') cls = '[هة]';
+      else if (c === 'و') cls = '[وؤ]';
+      else cls = escapeRe(c);
+      out += cls + SEP;
+    }
+    return new RegExp(out, 'i');
+  }
+
+  var PATTERNS = LABELS.map(function (label) {
+    return {
+      label: label,
+      regexes: label.ar.concat(label.en).map(labelPattern)
+    };
+  });
+
+  function findLabel(rawLine) {
+    for (var i = 0; i < PATTERNS.length; i++) {
+      var entry = PATTERNS[i];
+      for (var j = 0; j < entry.regexes.length; j++) {
+        var m = entry.regexes[j].exec(rawLine);
+        if (m && m[0].replace(/\s/g, '').length >= 3) {
+          return { label: entry.label, start: m.index, end: m.index + m[0].length };
+        }
       }
     }
     return null;
@@ -115,6 +148,7 @@
 
   function cleanValue(s) {
     return String(s || '')
+      .replace(/[\u200e\u200f\u202a-\u202e]/g, '')
       .replace(/^[\s:.\-–—]+/, '')
       .replace(/[\s:.\-–—]+$/, '')
       .replace(/\s{2,}/g, ' ')
@@ -122,6 +156,13 @@
   }
 
   /* Pull labelled fields out of the recognised lines.
+
+     A card line can come out of OCR either as "الاسم : فاطمة أحمد علي" (label
+     first) or as "فاطمة أحمد علي الاسم:" (value first, which is what a
+     right-to-left layout usually produces). Both sides of the matched label are
+     considered and the longer plausible one wins; a value shorter than two
+     characters is rejected rather than guessed.
+
      Returns { fields: {key: {value, confidence}}, number: {value, confidence}|null } */
   function extractFields(data) {
     var lines = (data && data.lines && data.lines.length)
@@ -130,50 +171,41 @@
           return { text: t, confidence: 0 };
         });
 
-    var norm = lines.map(function (l) { return normalizeArabic(l.text); });
     var fields = {};
-    var used = {};
+    var usedNext = {};
 
     for (var i = 0; i < lines.length; i++) {
-      var hit = labelFor(norm[i]);
+      var rawLine = String(lines[i].text || '');
+      if (!rawLine.trim()) continue;
+      var hit = findLabel(rawLine);
       if (!hit || fields[hit.label.key]) continue;
 
-      var rawLine = String(lines[i].text || '');
-      var value = '';
       var conf = Number(lines[i].confidence) || 0;
+      var before = cleanValue(rawLine.slice(0, hit.start));
+      var after = cleanValue(rawLine.slice(hit.end));
+      var value = before.length >= after.length ? before : after;
+      if (value.length < 2) value = before.length >= after.length ? after : before;
 
-      // Value on the same line after the label?
-      var normPos = norm[i].indexOf(hit.len ? norm[i].substr(0, hit.len) : '');
-      var afterLabel = rawLine;
-      var labelIdx = -1;
-      var candidates = hit.label.ar.concat(hit.label.en);
-      for (var c = 0; c < candidates.length; c++) {
-        var pos = normalizeArabic(rawLine).indexOf(normalizeArabic(candidates[c]));
-        if (pos !== -1) { labelIdx = pos; break; }
-      }
-      if (labelIdx !== -1) {
-        // Map the normalised index back roughly by slicing the raw line on the
-        // same character count (Arabic normalisation is length-preserving here
-        // except for dropped diacritics, which are rare on printed cards).
-        afterLabel = rawLine.slice(Math.min(labelIdx + 6, rawLine.length));
-      }
-      value = cleanValue(afterLabel);
-
-      if (!value && lines[i + 1]) {
-        var nextNorm = norm[i + 1] || '';
-        if (nextNorm && !labelFor(nextNorm)) {
-          value = cleanValue(lines[i + 1].text);
-          conf = Math.min(conf, Number(lines[i + 1].confidence) || conf);
-          used[i + 1] = true;
-          if (hit.label.multiline && lines[i + 2] && !labelFor(norm[i + 2]) && !used[i + 2]) {
-            var extra = cleanValue(lines[i + 2].text);
-            if (extra) value = value + ' ' + extra;
-            used[i + 2] = true;
+      if ((!value || value.length < 2) && lines[i + 1] && !usedNext[i + 1]) {
+        var nextText = String(lines[i + 1].text || '');
+        if (nextText.trim() && !findLabel(nextText)) {
+          value = cleanValue(nextText);
+          conf = Math.min(conf || 100, Number(lines[i + 1].confidence) || conf);
+          usedNext[i + 1] = true;
+          if (hit.label.multiline && lines[i + 2] && !usedNext[i + 2]) {
+            var extraText = String(lines[i + 2].text || '');
+            if (extraText.trim() && !findLabel(extraText)) {
+              var extra = cleanValue(extraText);
+              if (extra) value = (value + ' ' + extra).trim();
+              usedNext[i + 2] = true;
+            }
           }
         }
       }
 
-      if (value) fields[hit.label.key] = { value: value, confidence: Math.round(conf) };
+      if (value && value.length >= 2) {
+        fields[hit.label.key] = { value: value, confidence: Math.round(conf) };
+      }
     }
 
     var number = null;
@@ -209,4 +241,6 @@
     normalizeArabic: normalizeArabic,
     terminate: terminate
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);
+
+if (typeof module === 'object' && module.exports) module.exports = globalThis.IDOcr;
