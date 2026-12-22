@@ -45,6 +45,7 @@
     $('revealBtn').textContent = state.numberHidden ? t('result.showNumber') : t('result.hiddenNumber');
     if (state.image) renderCorners();
     renderResult();
+    renderFields();
   }
 
   /* ---------- steps ---------- */
