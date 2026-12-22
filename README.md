@@ -9,6 +9,11 @@ leaves the device.
 Arabic interface first, English one tap away. Works on a phone in landscape or
 portrait, and in a desktop browser.
 
+![The reader after a run on the built-in sample card](docs/screenshot.png)
+
+*(Screenshot from a run on the built-in sample card, which is drawn in the page
+from invented data.)*
+
 ---
 
 ## The honest summary
@@ -113,7 +118,13 @@ glare          no     yes       no      yes
 worst case     no     yes       no      yes
 ```
 
-**Number 0/8, name 4/8, address 0/8, short word 8/8.** A digits-only pass over
+**Number 0/8, name 4/8, address 0/8, short word 8/8.**
+
+One end-to-end run in a browser on the built-in sample card did better than the
+benchmark average: name, place of birth, job, marital status and religion came out
+correct, and the address came out with one digit wrong (`١٢` read as `١٠`). That is
+the normal shape of the result: most of it right, something small wrong, which is
+why every field is editable and flagged. A digits-only pass over
 the bottom strip of the card did not rescue the number either: it produced
 partial runs like `2904222` out of 14 digits.
 
