@@ -317,7 +317,7 @@
   function applyOcr(data, digitsOnly) {
     var extracted = window.IDOcr.extractFields(data);
     if (digitsOnly) {
-      var found = window.IDParse.findCandidates(extracted.raw || '');
+      var found = window.IDParse.findCandidates(extracted.raw || '').filter(function (c) { return c.ok; });
       if (found.length) {
         setNumberFromImage(found[0].number);
       }

@@ -179,6 +179,9 @@
     var number = null;
     if (root.IDParse) {
       var found = root.IDParse.findCandidates((data && data.text) || '');
+      // Only a structurally valid candidate may pre-fill the field: a plausible
+      // wrong number is worse than an empty field the user has to fill.
+      found = found.filter(function (c) { return c.ok; });
       if (found.length) {
         var best = found[0];
         var lineConf = 0;
