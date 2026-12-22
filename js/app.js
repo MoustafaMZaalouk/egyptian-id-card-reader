@@ -274,6 +274,7 @@
     renderPreview();
     renderFields();
     renderResult();
+    if (!$('numberInput').value) $('numberInput').focus();
     runOcr();
   });
 
@@ -383,7 +384,10 @@
       return;
     }
 
-    if (parsed.ok) {
+    if (parsed.ok && state.numberFromImage) {
+      status.textContent = t('result.fromImage');
+      status.className = 'status warn';
+    } else if (parsed.ok) {
       status.textContent = t('result.valid');
       status.className = 'status ok';
     } else {
