@@ -78,3 +78,40 @@ test('digits inside a name are flagged', () => {
   const f = IDFields.extract(['فاطمة ١٢ أحمد الاسم:'], IDFields.FRONT_KEYS, true);
   assert.equal(f.name.status, 'check');
 });
+
+test('geometry pairs labels with the value on the same row', () => {
+  // Tesseract emitted the whole label column first, then the values.
+  const items = [
+    { text: 'المهنة :', x: 900, y: 200 },
+    { text: 'جهة العمل :', x: 900, y: 260 },
+    { text: 'الحالة الاجتماعية :', x: 900, y: 320 },
+    { text: 'طالبة', x: 300, y: 202 },
+    { text: 'معهد الدراسات العليا', x: 300, y: 262 },
+    { text: 'عزباء', x: 300, y: 322 }
+  ];
+  const f = IDFields.extract(items, IDFields.BACK_KEYS, true);
+  assert.equal(f.job.value, 'طالبة');
+  assert.equal(f.employer.value, 'معهد الدراسات العليا');
+  assert.equal(f.marital.value, 'عزباء');
+});
+
+test('a value that is itself a label is never taken', () => {
+  const items = [
+    { text: 'الحالة الاجتماعية :', x: 900, y: 300 },
+    { text: 'الديانة', x: 300, y: 302 },
+    { text: 'الديانة :', x: 900, y: 360 },
+    { text: 'مسلمة', x: 300, y: 362 }
+  ];
+  const f = IDFields.extract(items, IDFields.BACK_KEYS, true);
+  assert.equal(f.marital, undefined);
+  assert.equal(f.religion.value, 'مسلمة');
+});
+
+test('a date field that is not date-shaped is flagged', () => {
+  const f = IDFields.extract(
+    [{ text: 'تاريخ الانتهاء :', x: 900, y: 400 }, { text: '1110:7707 17', x: 300, y: 402 }],
+    IDFields.BACK_KEYS,
+    true
+  );
+  assert.equal(f.expiry.status, 'check');
+});

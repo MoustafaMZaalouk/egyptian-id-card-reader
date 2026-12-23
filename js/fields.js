@@ -94,22 +94,62 @@
   function statusFor(key, value, duplicate, numberOk) {
     if (duplicate) return 'check';
     if (value.length < 3) return 'check';
+    if (DATE_FIELDS[key] && !DATE_LIKE.test(value)) return 'check';
     if (ARABIC_FIELDS[key] && LATIN.test(value)) return 'check';
     if ((key === 'name' || key === 'spouse') && ANY_DIGIT.test(value)) return 'check';
     if (key === 'number' && !numberOk) return 'check';
     return 'read';
   }
 
+  var DATE_FIELDS = { issueDate: 1, expiry: 1 };
+  var DATE_LIKE = /[0-9٠-٩]{1,4}\s*[\/.\-]\s*[0-9٠-٩]{1,2}/;
+
   /*
-   * extract(lines, keys, numberOk) -> { key: { value, status } }
+   * extract(items, keys, numberOk) -> { key: { value, status } }
+   *
+   * `items` is a list of recognised lines, either plain strings or objects with
+   * { text, x, y }. When geometry is available the lines are ordered by their
+   * vertical position first: Tesseract often emits a whole column of labels and
+   * then a whole column of values, so reading order alone pairs the wrong ones.
+   *
    * `numberOk` says whether the number field's value passed structural validation.
    */
-  function extract(lines, keys, numberOk) {
+  function extract(items, keys, numberOk) {
+    var lines = (items || []).map(function (item) {
+      if (typeof item === 'string') return { text: item, x: null, y: null };
+      return { text: String(item.text || ''), x: item.x, y: item.y };
+    });
+
+    var geometric = lines.some(function (l) { return l.y !== null && l.y !== undefined; });
+    if (geometric) {
+      lines = lines.slice().sort(function (a, b) {
+        var ay = a.y === null || a.y === undefined ? 0 : a.y;
+        var by = b.y === null || b.y === undefined ? 0 : b.y;
+        if (Math.abs(ay - by) > 8) return ay - by;
+        var ax = a.x === null || a.x === undefined ? 0 : a.x;
+        var bx = b.x === null || b.x === undefined ? 0 : b.x;
+        return bx - ax; // right-to-left: the label sits to the right
+      });
+    }
+
+    function usable(candidate) {
+      if (!candidate) return false;
+      var candidateValue = clean(candidate.text);
+      if (candidateValue.length < 3) return false;
+      if (findLabel(candidateValue)) return false; // a value that is itself a label is not a value
+      return true;
+    }
+
+    function dy(a, b) {
+      if (a.y === null || a.y === undefined || b.y === null || b.y === undefined) return null;
+      return Math.abs(a.y - b.y);
+    }
+
     var out = {};
     var seen = {};
 
     for (var i = 0; i < lines.length; i++) {
-      var raw = String(lines[i] || '');
+      var raw = lines[i].text;
       if (!raw.trim()) continue;
       var hit = findLabel(raw);
       if (!hit) continue;
@@ -119,13 +159,26 @@
       var before = clean(raw.slice(0, hit.start));
       var after = clean(raw.slice(hit.end));
       var value = before.length >= after.length ? before : after;
-      if (value.length < 3) value = before.length >= after.length ? after : before;
+      if (value.length < 3 || findLabel(value)) value = before.length >= after.length ? after : before;
+      if (value.length < 3 || findLabel(value)) value = '';
 
-      if (value.length < 3 && i + 1 < lines.length) {
-        var next = String(lines[i + 1] || '');
-        if (next.trim() && !findLabel(next)) value = clean(next);
+      if (!value) {
+        var prev = lines[i - 1];
+        var next = lines[i + 1];
+        var prevOk = usable(prev);
+        var nextOk = usable(next);
+        if (prevOk && nextOk) {
+          var dp = dy(lines[i], prev);
+          var dn = dy(lines[i], next);
+          value = (dp !== null && dn !== null) ? (dp <= dn ? clean(prev.text) : clean(next.text)) : clean(next.text);
+        } else if (nextOk) {
+          value = clean(next.text);
+        } else if (prevOk) {
+          value = clean(prev.text);
+        }
       }
-      if (value.length < 3) continue;
+
+      if (!value || value.length < 3) continue;
 
       var values = seen[key] || (seen[key] = {});
       var duplicate = Object.keys(values).length > 0 && !values[value];

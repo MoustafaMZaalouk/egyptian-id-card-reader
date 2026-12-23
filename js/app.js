@@ -309,8 +309,17 @@
   }
 
   function applyResult(side, data) {
+    // Keep each line's vertical position: Tesseract can emit a whole column of
+    // labels and then a whole column of values, and only geometry pairs them.
     var lines = (data.lines && data.lines.length)
-      ? data.lines.map(function (l) { return l.text; })
+      ? data.lines.map(function (l) {
+          var box = l.bbox;
+          return {
+            text: l.text,
+            x: box ? box.x0 : null,
+            y: box ? (box.y0 + box.y1) / 2 : null
+          };
+        })
       : String(data.text || '').split('\n');
 
     var keys = side === 'front' ? window.IDFields.FRONT_KEYS : window.IDFields.BACK_KEYS;
