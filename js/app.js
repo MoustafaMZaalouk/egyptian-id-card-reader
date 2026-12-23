@@ -423,9 +423,11 @@
     });
 
     // The number field's state comes from real structural validation, not a guess.
+    // A number that is structurally valid but whose check digit disagrees is NOT
+    // presented as read: one wrong digit is exactly what that warning catches.
     if (fields.number) {
       var parsed = window.IDParse.parse(fields.number.value);
-      fields.number.status = parsed.ok ? 'read' : 'check';
+      fields.number.status = (parsed.ok && parsed.warnings.length === 0) ? 'read' : 'check';
     }
 
     state.sides[side] = {
@@ -469,7 +471,10 @@
       return;
     }
 
-    if (parsed.ok && state.numberFromImage) {
+    if (parsed.ok && parsed.warnings.length) {
+      status.textContent = t('result.checksumWarn');
+      status.className = 'status warn';
+    } else if (parsed.ok && state.numberFromImage) {
       status.textContent = t('result.fromImage');
       status.className = 'status warn';
     } else if (parsed.ok) {

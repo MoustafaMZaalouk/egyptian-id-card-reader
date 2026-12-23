@@ -113,3 +113,45 @@ test('findCandidates picks a valid 14-digit run out of noisy text', () => {
   assert.ok(found.length > 0);
   assert.equal(found[0].ok, true);
 });
+
+/*
+ * Check-digit behaviour, on a made-up number: 2 90 01 01 12 3456 K.
+ * Nothing here belongs to a real card.
+ */
+const SYNTH = '2900101123456'; // first 13 digits
+const SYNTH_OK = SYNTH + '4'; // 4 is what the common (unofficial) scheme gives
+
+test('a structurally valid number with the expected check digit raises nothing', () => {
+  const p = IDParse.parse(SYNTH_OK, { today: new Date('2026-12-23T00:00:00Z') });
+  assert.equal(p.ok, true);
+  assert.equal(p.warnings.length, 0);
+  assert.equal(p.fields.checksumMatch, true);
+  assert.equal(p.fields.checkDigitExpected, 4);
+});
+
+test('one wrong digit in the serial is caught by the check digit', () => {
+  const typo = '2900101123466' + '4'; // serial ...456 -> ...466, same check digit
+  const p = IDParse.parse(typo, { today: new Date('2026-12-23T00:00:00Z') });
+  assert.equal(p.ok, true); // still the right shape
+  assert.equal(p.warnings.length, 1);
+  assert.equal(p.warnings[0].code, 'checksum');
+  assert.notEqual(p.fields.checkDigitExpected, p.fields.checkDigit);
+});
+
+test('one wrong digit in the birth date is caught as a real-date error', () => {
+  const p = IDParse.parse('29013011234564', { today: new Date('2026-12-23T00:00:00Z') });
+  assert.equal(p.ok, false);
+  assert.ok(p.errors.some((e) => e.code === 'date'));
+});
+
+test('one wrong digit in the governorate is caught against the table', () => {
+  const p = IDParse.parse('29001019234564', { today: new Date('2026-12-23T00:00:00Z') });
+  assert.equal(p.ok, false);
+  assert.ok(p.errors.some((e) => e.code === 'governorate'));
+});
+
+test('a 13-digit number is rejected on length alone', () => {
+  const p = IDParse.parse(SYNTH, { today: new Date('2026-12-23T00:00:00Z') });
+  assert.equal(p.ok, false);
+  assert.ok(p.errors.some((e) => e.code === 'length'));
+});
