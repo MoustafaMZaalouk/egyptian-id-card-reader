@@ -4,8 +4,13 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var RECT_W = 1000;
-  var RECT_H = 632; // Egyptian ID card is 85.6 x 54 mm
+  // Rectify at 3200 px wide. The 14-digit number is printed with microdots
+  // between the digits; at 1000 px the digit line is only 8-11 px tall and no
+  // engine can resolve it. Detail has to be kept from the source photo, not
+  // invented by upscaling afterwards.
+  var RECT_W = 3200;
+  var RECT_H = 2022; // Egyptian ID card is 85.6 x 54 mm
+  var OCR_W = 2000; // general pass size; the number pass uses the full rectification
 
   var FRONT_ORDER = ['name', 'address', 'birthPlace', 'gender', 'religion', 'marital', 'job'];
   var BACK_ORDER = ['job', 'employer', 'marital', 'religion', 'spouse', 'issue', 'issueDate', 'expiry'];
@@ -278,13 +283,78 @@
       alert(t('ocr.failed'));
       return;
     }
-    state.sides[side].prepared = window.CardWarp.prepare(warped, { scale: 1600 / RECT_W });
+    state.sides[side].prepared = window.CardWarp.prepare(warped, { scale: OCR_W / RECT_W });
+    state.sides[side].bands = numberBands(warped);
     state.sides[side].scanned = true;
     showStep('result');
     renderNumber();
     renderSides();
     runOcr(side);
   });
+
+  /* Bands that can carry the 14-digit number, in card space: the top strip and
+     the two short edges rotated to horizontal (on this card generation the
+     number runs along a short edge). Full rectification resolution. */
+  function numberBands(warped) {
+    var w = warped.width;
+    var h = warped.height;
+    var out = [];
+    out.push({ canvas: cropCanvas(warped, 0.18 * w, 0, w, 0.30 * h), rotate: 0 });
+    out.push({ canvas: cropCanvas(warped, 0.70 * w, 0, w, h), rotate: -90 });
+    out.push({ canvas: cropCanvas(warped, 0, 0, 0.30 * w, h), rotate: 90 });
+    return out.map(function (b) {
+      return { canvas: rotateCanvas(b.canvas, b.rotate), rotate: b.rotate };
+    });
+  }
+
+  function cropCanvas(src, x0, y0, x1, y1) {
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(x1 - x0));
+    c.height = Math.max(1, Math.round(y1 - y0));
+    c.getContext('2d').drawImage(src, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  function rotateCanvas(src, deg) {
+    if (!deg) return src;
+    var rad = (deg * Math.PI) / 180;
+    var c = document.createElement('canvas');
+    var swap = Math.abs(deg) === 90;
+    c.width = swap ? src.height : src.width;
+    c.height = swap ? src.width : src.height;
+    var ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(rad);
+    ctx.drawImage(src, -src.width / 2, -src.height / 2);
+    return c;
+  }
+
+  /* Dedicated number pass: digits only, one band at a time. A candidate is used
+     only when it parses as a real Egyptian number. */
+  function runNumberPass(side) {
+    var bands = state.sides[side].bands || [];
+    var best = null;
+    var chain = Promise.resolve();
+    bands.forEach(function (band) {
+      chain = chain.then(function () {
+        return window.IDOcr.recognize(band.canvas, { digitsOnly: true }).then(function (data) {
+          var found = window.IDParse.findCandidates(data.text || '');
+          found.forEach(function (c) {
+            if (c.ok && !best) best = c;
+          });
+        }).catch(function () {});
+      });
+    });
+    return chain.then(function () {
+      if (!best) return;
+      var input = $('numberInput');
+      if (input && !window.IDParse.parse(input.value).ok) {
+        input.value = best.number;
+        state.numberFromImage = true;
+        renderNumber();
+      }
+    });
+  }
 
   function runOcr(side) {
     var prepared = state.sides[side].prepared;
@@ -301,6 +371,7 @@
       }
     }).then(function (data) {
       applyResult(side, data);
+      return runNumberPass(side);
     }).catch(function (err) {
       var node = document.querySelector('[data-side-block="' + side + '"] .side-status');
       if (node) node.textContent = t('ocr.failed');
@@ -362,7 +433,8 @@
       raw: data.text || '',
       quality: Math.round(Number(data.confidence) || 0),
       scanned: true,
-      prepared: state.sides[side].prepared
+      prepared: state.sides[side].prepared,
+      bands: state.sides[side].bands
     };
 
     if (!$('numberInput').value) {

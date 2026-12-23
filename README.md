@@ -204,13 +204,19 @@ TESSDATA_PREFIX=/tmp/tessdata python3 tools/bench_ocr.py
    downscaled copy, then the four extreme points of the bright mask) and drawn as
    draggable handles. The guess is a starting point, not an answer.
 3. **Perspective correction.** A homography maps the quadrilateral to a
-   1000x632 rectangle (the card is 85.6x54 mm), sampled bilinearly.
+   3200x2022 rectangle (the card is 85.6x54 mm), sampled bilinearly. The size
+   matters: at 1000 px the 14-digit number's digit line is only 8-11 px tall,
+   which no engine resolves. The general pass then works on a 2000 px copy; the
+   number pass uses the full rectification.
 4. **Preprocessing.** Grayscale, 2nd/98th percentile contrast stretch, upscale to
    1600 px wide.
 5. **OCR.** [tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 with the
    `ara` model, loaded from a CDN on first use (~5 MB, then cached by the
    browser). An optional second pass restricts recognition to digits.
-6. **Field extraction.** Two passes. The first is positional: a real Egyptian
+6. **Number pass.** The 14-digit number gets its own pass: the top strip and
+   both short edges, rotated to horizontal, read digits-only, and a candidate is
+   kept only when it parses as a real number.
+7. **Field extraction.** Two passes. The first is positional: a real Egyptian
    card prints **no field labels**, so words are assigned to the field whose
    region of the card they fall in (`js/slots.js`), and the three fields with a
    fixed vocabulary - religion, marital status, gender - are read by the word
