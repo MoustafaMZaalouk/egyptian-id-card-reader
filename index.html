@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <title>قارئ البطاقة — Egyptian ID reader</title>
-<meta name="description" content="يقرا الرقم القومي المصري من صورة البطاقة على جهازك. No upload, no server.">
+<meta name="description" content="يقرا الرقم القومي المصري من صورة البطاقة على جهازك، الوش والضهر. No upload, no server.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <div class="app">
@@ -15,18 +15,18 @@
   <header class="topbar">
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-        <rect x="3" y="7" width="26" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/>
+        <rect x="3" y="7" width="26" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
         <circle cx="10.5" cy="16" r="3" fill="currentColor"/>
         <rect x="17" y="12" width="9" height="2.4" rx="1.2" fill="currentColor"/>
-        <rect x="17" y="17" width="6.5" height="2.4" rx="1.2" fill="currentColor" opacity=".65"/>
+        <rect x="17" y="17" width="6.5" height="2.4" rx="1.2" fill="currentColor" opacity=".6"/>
       </svg>
-      <div class="brand-text">
+      <div>
         <h1 data-i18n="app.title">قارئ البطاقة</h1>
-        <p data-i18n="app.subtitle">الرقم القومي المصري</p>
+        <p data-i18n="app.subtitle"></p>
       </div>
     </div>
     <div class="top-actions">
-      <span class="chip chip-quiet" data-i18n="app.privacyChip">كله على جهازك</span>
+      <span class="chip chip-quiet" data-i18n="app.privacyChip"></span>
       <button id="langBtn" class="chip" type="button" aria-label="Switch language">EN</button>
     </div>
   </header>
@@ -34,19 +34,53 @@
   <main>
 
     <section id="step-pick" class="card">
-      <h2 data-i18n="pick.title">صوّر البطاقة أو ارفع صورة</h2>
+      <h2 data-i18n="pick.title"></h2>
       <p class="lede" data-i18n="pick.sub"></p>
-      <div class="actions">
-        <button id="cameraBtn" class="btn btn-primary" type="button" data-i18n="pick.camera"></button>
-        <label class="btn" for="fileInput" data-i18n="pick.file"></label>
-        <input id="fileInput" type="file" accept="image/*" hidden>
-        <button id="sampleBtn" class="btn btn-ghost" type="button" data-i18n="pick.sample"></button>
+
+      <div class="sides">
+        <div class="side-card">
+          <div class="side-head">
+            <h3 data-i18n="section.front"></h3>
+            <span class="hint" data-i18n="pick.frontHint"></span>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" type="button" data-side="front" data-action="camera">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>
+              <span data-i18n="from.camera"></span>
+            </button>
+            <label class="btn" for="fileFront">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l4-4 4 4 3-3 7 7"/></svg>
+              <span data-i18n="from.gallery"></span>
+            </label>
+            <input id="fileFront" type="file" accept="image/*" hidden>
+            <button class="btn btn-ghost small" type="button" data-side="front" data-action="sample" data-i18n="pick.sampleFront"></button>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <div class="side-head">
+            <h3 data-i18n="section.back"></h3>
+            <span class="hint" data-i18n="pick.backHint"></span>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" type="button" data-side="back" data-action="camera">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>
+              <span data-i18n="from.camera"></span>
+            </button>
+            <label class="btn" for="fileBack">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l4-4 4 4 3-3 7 7"/></svg>
+              <span data-i18n="from.gallery"></span>
+            </label>
+            <input id="fileBack" type="file" accept="image/*" hidden>
+            <button class="btn btn-ghost small" type="button" data-side="back" data-action="sample" data-i18n="pick.sampleBack"></button>
+          </div>
+        </div>
       </div>
 
       <div class="divider"></div>
 
       <div class="manual">
-        <label for="manualInput" class="label" data-i18n="pick.manual"></label>
+        <label class="label" for="manualInput" data-i18n="pick.manual"></label>
         <div class="manual-row">
           <input id="manualInput" class="mono" inputmode="numeric" autocomplete="off" spellcheck="false"
                  placeholder="٢٩٥٠٣٠٨٢٩٠٤٢٢١" dir="ltr">
@@ -57,7 +91,7 @@
     </section>
 
     <section id="step-camera" class="card hidden">
-      <h2 data-i18n="cam.title">التقط الصورة</h2>
+      <h2><span data-i18n="cam.title"></span><span id="camSide"></span></h2>
       <div class="video-wrap"><video id="video" playsinline muted></video></div>
       <div class="actions">
         <button id="shootBtn" class="btn btn-primary" type="button" data-i18n="cam.shoot"></button>
@@ -67,7 +101,7 @@
     </section>
 
     <section id="step-corners" class="card hidden">
-      <h2 data-i18n="corners.title">اضبط أركان البطاقة</h2>
+      <h2><span data-i18n="corners.title"></span><span id="cornerSide"></span></h2>
       <p class="lede" data-i18n="corners.sub"></p>
       <div class="corner-wrap"><canvas id="cornerCanvas"></canvas></div>
       <div class="actions">
@@ -79,12 +113,12 @@
 
     <section id="step-result" class="card hidden">
       <div class="result-head">
-        <h2 data-i18n="result.title">النتيجة</h2>
+        <h2 data-i18n="result.title"></h2>
         <button id="againBtn" class="btn btn-ghost small" type="button" data-i18n="result.again"></button>
       </div>
 
       <div class="number-block">
-        <label class="label" for="numberInput" data-i18n="result.number"></label>
+        <label class="label" for="numberInput" data-i18n="section.number"></label>
         <div class="number-row">
           <input id="numberInput" class="mono number-input" inputmode="numeric" maxlength="24"
                  autocomplete="off" spellcheck="false" dir="ltr">
@@ -92,30 +126,15 @@
         </div>
         <p id="statusLine" class="status"></p>
         <ul id="errorList" class="errors"></ul>
+        <div id="parsedGrid" class="grid"></div>
+        <p id="checksumNote" class="hint hidden" data-i18n="result.checksumNote"></p>
       </div>
 
-      <div id="parsedGrid" class="grid"></div>
-      <p id="checksumNote" class="hint hidden" data-i18n="result.checksumNote"></p>
-
-      <div class="ocr-block">
-        <h3 data-i18n="result.ocrTitle">بيانات من الصورة</h3>
-        <p class="lede" data-i18n="result.ocrSub"></p>
-        <p id="ocrStatus" class="hint"></p>
-        <div id="ocrFields" class="fields"></div>
-        <button id="digitPassBtn" class="btn btn-ghost small hidden" type="button" data-i18n="ocr.digitPass"></button>
-        <details id="rawWrap" class="raw hidden">
-          <summary data-i18n="result.raw"></summary>
-          <pre id="rawText"></pre>
-        </details>
-      </div>
+      <div id="sideCards"></div>
 
       <div class="actions">
         <button id="exportBtn" class="btn btn-primary" type="button" data-i18n="result.export"></button>
         <button id="copyBtn" class="btn" type="button" data-i18n="result.copy"></button>
-      </div>
-
-      <div id="previewWrap" class="preview hidden">
-        <canvas id="previewCanvas"></canvas>
       </div>
     </section>
 
@@ -128,11 +147,12 @@
 
 </div>
 
-<script src="js/id-parse.js?v=3"></script>
-<script src="js/i18n.js?v=3"></script>
-<script src="js/warp.js?v=3"></script>
-<script src="js/ocr.js?v=3"></script>
-<script src="js/sample-card.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/id-parse.js?v=4"></script>
+<script src="js/i18n.js?v=4"></script>
+<script src="js/warp.js?v=4"></script>
+<script src="js/ocr.js?v=4"></script>
+<script src="js/fields.js?v=4"></script>
+<script src="js/sample-card.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

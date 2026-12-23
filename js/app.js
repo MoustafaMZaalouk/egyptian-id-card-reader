@@ -4,29 +4,42 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-
-  var FIELD_ORDER = ['name', 'address', 'birthPlace', 'job', 'marital', 'religion', 'issue', 'expiry'];
   var RECT_W = 1000;
   var RECT_H = 632; // Egyptian ID card is 85.6 x 54 mm
 
+  var FRONT_ORDER = ['name', 'address', 'birthPlace', 'gender', 'religion', 'marital', 'job'];
+  var BACK_ORDER = ['job', 'employer', 'marital', 'religion', 'spouse', 'issue', 'issueDate', 'expiry'];
+
+  function emptySide() {
+    return { fields: {}, raw: '', quality: 0, scanned: false, prepared: null };
+  }
+
   var state = {
     lang: 'ar',
+    side: 'front',
     image: null,
-    corners: null,      // normalised [ [x,y] x4 ] in TL, TR, BR, BL order
-    rectified: null,    // canvas
-    prepared: null,     // canvas fed to OCR
-    ocr: null,          // { fields, number, raw, overall }
-    fieldValues: {},    // editable values shown in the result
+    corners: null,
+    sides: { front: emptySide(), back: emptySide() },
     numberHidden: false,
-    numberFromImage: false,
-    busy: false
+    numberFromImage: false
   };
 
-  /* ---------- language ---------- */
+  /* ---------- helpers ---------- */
 
   function t(key) {
     var dict = window.ID_I18N[state.lang] || {};
     return dict[key] !== undefined ? dict[key] : key;
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function sideName(side) {
+    return t(side === 'back' ? 'section.back' : 'section.front');
   }
 
   function applyLang() {
@@ -38,17 +51,17 @@
     for (var i = 0; i < nodes.length; i++) {
       nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
     }
-    var inputs = document.querySelectorAll('[data-i18n-ph]');
-    for (var j = 0; j < inputs.length; j++) {
-      inputs[j].setAttribute('placeholder', t(inputs[j].getAttribute('data-i18n-ph')));
+    var placeholders = document.querySelectorAll('[data-i18n-ph]');
+    for (var j = 0; j < placeholders.length; j++) {
+      placeholders[j].setAttribute('placeholder', t(placeholders[j].getAttribute('data-i18n-ph')));
     }
+    $('camSide').textContent = ' ' + sideName(state.side);
+    $('cornerSide').textContent = ' ' + sideName(state.side);
     $('revealBtn').textContent = state.numberHidden ? t('result.showNumber') : t('result.hiddenNumber');
     if (state.image) renderCorners();
-    renderResult();
-    renderFields();
+    renderNumber();
+    renderSides();
   }
-
-  /* ---------- steps ---------- */
 
   function showStep(name) {
     ['step-pick', 'step-camera', 'step-corners', 'step-result'].forEach(function (id) {
@@ -59,47 +72,43 @@
 
   /* ---------- image intake ---------- */
 
-  function useImage(src) {
+  function useImage(src, side) {
     var img = new Image();
     img.onload = function () {
+      state.side = side;
       state.image = img;
-      state.rectified = null;
-      state.prepared = null;
-      state.ocr = null;
-      state.fieldValues = {};
-      state.numberFromImage = false;
-      $('numberInput').value = '';
-      $('ocrFields').innerHTML = '';
-      $('rawText').textContent = '';
-      $('rawWrap').classList.add('hidden');
-      $('previewWrap').classList.add('hidden');
       state.corners = window.CardWarp.guessCorners(img);
+      $('camSide').textContent = ' ' + sideName(side);
+      $('cornerSide').textContent = ' ' + sideName(side);
       showStep('corners');
       layoutCorners();
     };
-    img.onerror = function () { alert(t('err.noimage')); };
+    img.onerror = function () { alert(t('ocr.failed')); };
     img.src = src;
   }
 
-  $('fileInput').addEventListener('change', function (e) {
-    var file = e.target.files && e.target.files[0];
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () { useImage(reader.result); };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+  ['front', 'back'].forEach(function (side) {
+    $('file' + side.charAt(0).toUpperCase() + side.slice(1)).addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () { useImage(reader.result, side); };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
   });
 
-  $('sampleBtn').addEventListener('click', function () {
-    // Drawn in the page from invented data, so the repo ships no card image.
-    if (window.SampleCard) {
-      useImage(window.SampleCard.render().toDataURL('image/jpeg', 0.9));
-    } else {
-      useImage('assets/sample-card.png');
-    }
-  });
+  var pickButtons = document.querySelectorAll('[data-action="sample"]');
+  for (var b = 0; b < pickButtons.length; b++) {
+    pickButtons[b].addEventListener('click', function (event) {
+      var side = event.currentTarget.getAttribute('data-side');
+      var canvas = window.SampleCard.render(side);
+      useImage(canvas.toDataURL('image/jpeg', 0.9), side);
+    });
+  }
 
-  /* camera */
+  /* ---------- camera ---------- */
+
   var stream = null;
 
   function stopCamera() {
@@ -110,35 +119,41 @@
     $('video').srcObject = null;
   }
 
-  $('cameraBtn').addEventListener('click', function () {
-    $('camError').classList.add('hidden');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('camError').classList.remove('hidden');
-      return;
-    }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then(function (s) {
-        stream = s;
-        $('video').srcObject = s;
-        $('video').play();
-        showStep('camera');
-      })
-      .catch(function () {
+  var cameraButtons = document.querySelectorAll('[data-action="camera"]');
+  for (var c = 0; c < cameraButtons.length; c++) {
+    cameraButtons[c].addEventListener('click', function (event) {
+      state.side = event.currentTarget.getAttribute('data-side');
+      $('camSide').textContent = ' ' + sideName(state.side);
+      $('camError').classList.add('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         $('camError').classList.remove('hidden');
         showStep('camera');
-      });
-  });
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+        .then(function (s) {
+          stream = s;
+          $('video').srcObject = s;
+          $('video').play();
+          showStep('camera');
+        })
+        .catch(function () {
+          $('camError').classList.remove('hidden');
+          showStep('camera');
+        });
+    });
+  }
 
   $('shootBtn').addEventListener('click', function () {
     var video = $('video');
     if (!video.videoWidth) return;
-    var c = document.createElement('canvas');
-    c.width = video.videoWidth;
-    c.height = video.videoHeight;
-    c.getContext('2d').drawImage(video, 0, 0);
-    var dataUrl = c.toDataURL('image/jpeg', 0.92);
+    var canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     stopCamera();
-    useImage(dataUrl);
+    useImage(dataUrl, state.side);
   });
 
   $('cancelCamBtn').addEventListener('click', function () {
@@ -150,15 +165,14 @@
 
   var canvas = $('cornerCanvas');
   var ctx = canvas.getContext('2d');
-  var viewScale = 1;
   var dragging = -1;
 
   function layoutCorners() {
     if (!state.image) return;
     var wrapW = canvas.parentElement.clientWidth || 360;
-    viewScale = Math.min(1, wrapW / state.image.naturalWidth);
-    canvas.width = Math.round(state.image.naturalWidth * viewScale);
-    canvas.height = Math.round(state.image.naturalHeight * viewScale);
+    var scale = Math.min(1, wrapW / state.image.naturalWidth);
+    canvas.width = Math.round(state.image.naturalWidth * scale);
+    canvas.height = Math.round(state.image.naturalHeight * scale);
     renderCorners();
   }
 
@@ -171,26 +185,26 @@
       return [p[0] * canvas.width, p[1] * canvas.height];
     });
     ctx.save();
-    ctx.strokeStyle = '#4db6ac';
+    ctx.strokeStyle = '#2fbf9e';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     for (var i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(77, 182, 172, 0.14)';
+    ctx.fillStyle = 'rgba(47, 191, 158, 0.14)';
     ctx.fill();
     pts.forEach(function (p) {
       ctx.beginPath();
       ctx.arc(p[0], p[1], 15, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(11, 15, 20, 0.65)';
+      ctx.fillStyle = 'rgba(15, 20, 23, 0.7)';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#4db6ac';
+      ctx.strokeStyle = '#2fbf9e';
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(p[0], p[1], 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#4db6ac';
+      ctx.fillStyle = '#2fbf9e';
       ctx.fill();
     });
     ctx.restore();
@@ -198,9 +212,10 @@
 
   function pointerPos(e) {
     var rect = canvas.getBoundingClientRect();
-    var x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    var y = (e.clientY - rect.top) * (canvas.height / rect.height);
-    return [x, y];
+    return [
+      (e.clientX - rect.left) * (canvas.width / rect.width),
+      (e.clientY - rect.top) * (canvas.height / rect.height)
+    ];
   }
 
   function nearestCorner(pos) {
@@ -217,8 +232,7 @@
 
   canvas.addEventListener('pointerdown', function (e) {
     if (!state.corners) return;
-    var pos = pointerPos(e);
-    dragging = nearestCorner(pos);
+    dragging = nearestCorner(pointerPos(e));
     if (dragging >= 0) {
       canvas.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -249,14 +263,13 @@
     renderCorners();
   });
 
-  $('backFromCornersBtn').addEventListener('click', function () {
-    showStep('pick');
-  });
+  $('backFromCornersBtn').addEventListener('click', function () { showStep('pick'); });
 
-  /* ---------- read ---------- */
+  /* ---------- read one side ---------- */
 
   $('nextBtn').addEventListener('click', function () {
     if (!state.image || !state.corners) return;
+    var side = state.side;
     var px = state.corners.map(function (p) {
       return [p[0] * state.image.naturalWidth, p[1] * state.image.naturalHeight];
     });
@@ -265,111 +278,75 @@
       alert(t('ocr.failed'));
       return;
     }
-    state.rectified = warped;
-    var scale = 1600 / RECT_W;
-    state.prepared = window.CardWarp.prepare(warped, { scale: scale });
-    state.ocr = null;
-    state.fieldValues = {};
-    state.numberFromImage = false;
+    state.sides[side].prepared = window.CardWarp.prepare(warped, { scale: 1600 / RECT_W });
+    state.sides[side].scanned = true;
     showStep('result');
-    renderPreview();
-    renderFields();
-    renderResult();
-    if (!$('numberInput').value) $('numberInput').focus();
-    runOcr();
+    renderNumber();
+    renderSides();
+    runOcr(side);
   });
 
-  function renderPreview() {
-    var preview = $('previewCanvas');
-    if (!state.rectified) return;
-    preview.width = 640;
-    preview.height = Math.round(640 * RECT_H / RECT_W);
-    var pctx = preview.getContext('2d');
-    pctx.drawImage(state.rectified, 0, 0, preview.width, preview.height);
-    $('previewWrap').classList.remove('hidden');
-  }
+  function runOcr(side) {
+    var prepared = state.sides[side].prepared;
+    if (!prepared) return;
+    var host = document.querySelector('[data-side-block="' + side + '"] .side-status');
+    if (host) host.textContent = t('ocr.loading');
 
-  function setOcrStatus(text) {
-    $('ocrStatus').textContent = text;
-  }
-
-  function runOcr() {
-    if (!state.prepared) return;
-    setOcrStatus(t('ocr.loading'));
-    window.IDOcr.recognize(state.prepared, {
+    window.IDOcr.recognize(prepared, {
       onProgress: function (m) {
-        if (!m) return;
-        if (m.status === 'loading tesseract core' || m.status === 'loading language traineddata') {
-          setOcrStatus(t('ocr.loading') + ' ' + Math.round((m.progress || 0) * 100) + '%');
-        } else if (m.status === 'recognizing text') {
-          setOcrStatus(t('ocr.working') + ' ' + Math.round((m.progress || 0) * 100) + '%');
+        if (!m || !host) return;
+        if (m.status === 'recognizing text') {
+          host.textContent = t('ocr.working') + ' ' + Math.round((m.progress || 0) * 100) + '%';
         }
       }
     }).then(function (data) {
-      applyOcr(data, false);
-      setOcrStatus(t('ocr.done'));
+      applyResult(side, data);
     }).catch(function (err) {
-      setOcrStatus(t('ocr.failed'));
-      $('digitPassBtn').classList.remove('hidden');
+      var node = document.querySelector('[data-side-block="' + side + '"] .side-status');
+      if (node) node.textContent = t('ocr.failed');
       if (window.console) console.warn(err);
     });
   }
 
-  function applyOcr(data, digitsOnly) {
-    var extracted = window.IDOcr.extractFields(data);
-    if (digitsOnly) {
-      var found = window.IDParse.findCandidates(extracted.raw || '').filter(function (c) { return c.ok; });
+  function applyResult(side, data) {
+    var lines = (data.lines && data.lines.length)
+      ? data.lines.map(function (l) { return l.text; })
+      : String(data.text || '').split('\n');
+
+    var keys = side === 'front' ? window.IDFields.FRONT_KEYS : window.IDFields.BACK_KEYS;
+    var fields = window.IDFields.extract(lines, keys, true);
+
+    // The number field's state comes from real structural validation, not a guess.
+    if (fields.number) {
+      var parsed = window.IDParse.parse(fields.number.value);
+      fields.number.status = parsed.ok ? 'read' : 'check';
+    }
+
+    state.sides[side] = {
+      fields: fields,
+      raw: data.text || '',
+      quality: Math.round(Number(data.confidence) || 0),
+      scanned: true,
+      prepared: state.sides[side].prepared
+    };
+
+    if (!$('numberInput').value) {
+      var found = window.IDParse.findCandidates(data.text || '').filter(function (c) { return c.ok; });
       if (found.length) {
-        setNumberFromImage(found[0].number);
+        $('numberInput').value = found[0].number;
+        state.numberFromImage = true;
+        renderNumber();
       }
-      return;
     }
-    state.ocr = extracted;
-    if (extracted.number && extracted.number.value) {
-      setNumberFromImage(extracted.number.value);
-    }
-    FIELD_ORDER.forEach(function (key) {
-      if (extracted.fields[key] && !state.fieldValues[key]) {
-        state.fieldValues[key] = extracted.fields[key].value;
-      }
-    });
-    renderFields();
-    renderResult();
-    var raw = $('rawText');
-    raw.textContent = extracted.raw || '';
-    $('rawWrap').classList.toggle('hidden', !extracted.raw);
-    if (!extracted.number) $('digitPassBtn').classList.remove('hidden');
+    renderSides();
   }
 
-  function setNumberFromImage(number) {
-    var input = $('numberInput');
-    if (input.value && window.IDParse.normalize(input.value).length === 14) return;
-    input.value = number;
-    state.numberFromImage = true;
-    renderResult();
-  }
+  /* ---------- number panel ---------- */
 
-  $('digitPassBtn').addEventListener('click', function () {
-    if (!state.prepared) return;
-    setOcrStatus(t('ocr.working'));
-    window.IDOcr.recognize(state.prepared, { digitsOnly: true }).then(function (data) {
-      applyOcr(data, true);
-      setOcrStatus(t('ocr.digitPassDone'));
-    }).catch(function () {
-      setOcrStatus(t('ocr.failed'));
-    });
-  });
-
-  /* ---------- result rendering ---------- */
-
-  function currentParsed() {
-    return window.IDParse.parse($('numberInput').value);
-  }
-
-  function renderResult() {
+  function renderNumber() {
     var input = $('numberInput');
     if (!input) return;
-    var parsed = currentParsed();
+    var parsed = window.IDParse.parse(input.value);
     var status = $('statusLine');
     var list = $('errorList');
     var grid = $('parsedGrid');
@@ -413,35 +390,22 @@
       { k: 'result.gender', v: t(f.gender === 'male' ? 'result.male' : 'result.female') },
       {
         k: 'result.gov',
-        v: f.governorate ? (state.lang === 'ar' ? (f.governorate.ar || '—') : (f.governorate.en || '—')) + ' (' + f.governorate.code + ')' : '—'
+        v: f.governorate
+          ? (state.lang === 'ar' ? (f.governorate.ar || '—') : (f.governorate.en || '—')) + ' (' + f.governorate.code + ')'
+          : '—'
       },
       { k: 'result.serial', v: f.serial },
-      {
-        k: 'result.check',
-        v: String(f.checkDigit),
-        cls: f.checksumMatch ? '' : 'warn'
-      }
+      { k: 'result.check', v: String(f.checkDigit) }
     ];
-    cells.forEach(function (c) {
-      var div = document.createElement('div');
-      div.className = 'cell' + (c.cls ? ' ' + c.cls : '');
-      var k = document.createElement('span');
-      k.className = 'k';
-      k.textContent = t(c.k);
-      var v = document.createElement('span');
-      v.className = 'v';
-      v.textContent = c.v;
-      div.appendChild(k);
-      div.appendChild(v);
-      grid.appendChild(div);
+    cells.forEach(function (cell) {
+      var box = el('div', 'cell');
+      box.appendChild(el('span', 'k', t(cell.k)));
+      box.appendChild(el('span', 'v', cell.v));
+      grid.appendChild(box);
     });
 
-    var checkNote = f.checksumMatch ? t('result.checksumOk') : t('result.checksumBad');
-    var checkCell = document.createElement('p');
-    checkCell.className = 'hint';
-    checkCell.textContent = checkNote;
-    grid.appendChild(checkCell);
-    note.classList.toggle('hidden', f.checksumMatch);
+    note.textContent = f.checksumMatch ? t('result.checksumOk') : t('result.checksumNote');
+    note.classList.toggle('hidden', false);
   }
 
   function formatDate(iso) {
@@ -449,55 +413,103 @@
     return parts[2] + '/' + parts[1] + '/' + parts[0];
   }
 
-  function renderFields() {
-    var host = $('ocrFields');
+  /* ---------- side panels ---------- */
+
+  function renderSides() {
+    var host = $('sideCards');
     if (!host) return;
+    host.className = 'sides';
     host.innerHTML = '';
-    var ocr = state.ocr;
-    if (!ocr) return;
-    if (!Object.keys(state.fieldValues).length) {
-      var empty = document.createElement('p');
-      empty.className = 'hint';
-      empty.textContent = t('result.noOcr');
-      host.appendChild(empty);
-      return;
-    }
-    FIELD_ORDER.forEach(function (key) {
-      var value = state.fieldValues[key];
-      if (!value) return;
-      var conf = (ocr.fields[key] && ocr.fields[key].confidence) || 0;
-      var wrap = document.createElement('div');
-      wrap.className = 'field';
 
-      var head = document.createElement('div');
-      head.className = 'field-head';
-      var name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = t('field.' + key);
-      var badge = document.createElement('span');
-      badge.className = 'badge ' + (conf >= 75 ? 'good' : 'low');
-      badge.textContent = t('result.confidence') + ' ' + conf + '% — ' + t('result.review');
-      head.appendChild(name);
-      head.appendChild(badge);
+    ['front', 'back'].forEach(function (side) {
+      var data = state.sides[side];
+      var block = el('div', 'side-card');
+      block.setAttribute('data-side-block', side);
 
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.value = value;
-      input.addEventListener('input', function () {
-        state.fieldValues[key] = input.value;
+      var head = el('div', 'side-head');
+      head.appendChild(el('h3', null, sideName(side)));
+      if (data.scanned) {
+        head.appendChild(el('span', 'hint', t('result.quality') + ' ' + data.quality + '%'));
+      }
+      block.appendChild(head);
+
+      var actions = el('div', 'actions');
+      var rescan = el('button', 'btn btn-ghost small', t(data.scanned ? 'result.rescan' : (side === 'front' ? 'result.scanFront' : 'result.scanBack')));
+      rescan.type = 'button';
+      rescan.addEventListener('click', function () { showStep('pick'); });
+      actions.appendChild(rescan);
+      block.appendChild(actions);
+
+      if (!data.scanned) {
+        block.appendChild(el('p', 'side-empty', t('side.empty')));
+        host.appendChild(block);
+        return;
+      }
+
+      var statusLine = el('p', 'hint side-status', '');
+      block.appendChild(statusLine);
+
+      var order = side === 'front' ? FRONT_ORDER : BACK_ORDER;
+      var any = false;
+      order.forEach(function (key) {
+        var field = data.fields[key];
+        if (!field) return;
+        any = true;
+        block.appendChild(fieldRow(side, key, field));
       });
 
-      wrap.appendChild(head);
-      wrap.appendChild(input);
-      host.appendChild(wrap);
+      if (!any) {
+        block.appendChild(el('p', 'side-warn', t('side.noFields')));
+      }
+
+      if (data.raw) {
+        var raw = el('details', 'raw');
+        var summary = el('summary', null, t('raw.show'));
+        raw.appendChild(summary);
+        raw.appendChild(el('pre', null, data.raw));
+        block.appendChild(raw);
+      }
+
+      host.appendChild(block);
     });
+  }
+
+  function fieldRow(side, key, field) {
+    var wrap = el('div', 'field' + (field.status === 'check' ? ' check' : ''));
+    var head = el('div', 'field-head');
+    head.appendChild(el('span', 'name', t('field.' + key)));
+    var chip = el('span', 'chip-state' + (field.status === 'check' ? ' check' : ''),
+      t(field.status === 'check' ? 'state.check' : 'state.read'));
+    head.appendChild(chip);
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.value = field.value;
+    input.addEventListener('input', function () {
+      field.value = input.value;
+      if (field.status === 'check') {
+        field.status = 'read';
+        wrap.classList.remove('check');
+        chip.className = 'chip-state';
+        chip.textContent = t('state.read');
+      }
+      if (key === 'number') {
+        $('numberInput').value = input.value;
+        state.numberFromImage = false;
+        renderNumber();
+      }
+    });
+
+    wrap.appendChild(head);
+    wrap.appendChild(input);
+    return wrap;
   }
 
   /* ---------- number input, reveal, export ---------- */
 
   $('numberInput').addEventListener('input', function () {
     state.numberFromImage = false;
-    renderResult();
+    renderNumber();
   });
 
   $('revealBtn').addEventListener('click', function () {
@@ -510,39 +522,26 @@
     var value = $('manualInput').value;
     if (!window.IDParse.normalize(value)) return;
     $('numberInput').value = value;
-    state.ocr = null;
-    state.fieldValues = {};
-    $('ocrFields').innerHTML = '';
-    $('previewWrap').classList.add('hidden');
-    $('rawWrap').classList.add('hidden');
     showStep('result');
-    renderFields();
-    renderResult();
+    renderNumber();
+    renderSides();
   });
 
   $('againBtn').addEventListener('click', function () {
     stopCamera();
-    showStep('pick');
+    state.image = null;
+    state.corners = null;
+    state.sides = { front: emptySide(), back: emptySide() };
     $('numberInput').value = '';
     $('manualInput').value = '';
-    state.ocr = null;
-    state.fieldValues = {};
-    $('ocrFields').innerHTML = '';
+    renderNumber();
+    renderSides();
+    showStep('pick');
   });
 
   function buildExport() {
-    var parsed = currentParsed();
-    var fields = {};
-    FIELD_ORDER.forEach(function (key) {
-      if (state.fieldValues[key]) {
-        fields[key] = {
-          value: state.fieldValues[key],
-          confidence: (state.ocr && state.ocr.fields[key] && state.ocr.fields[key].confidence) || null,
-          source: 'ocr-suggestion'
-        };
-      }
-    });
-    return {
+    var parsed = window.IDParse.parse($('numberInput').value);
+    var out = {
       tool: 'egyptian-id-card-reader',
       generatedAt: new Date().toISOString(),
       number: parsed.digits || null,
@@ -555,9 +554,20 @@
       serial: parsed.fields ? parsed.fields.serial : null,
       checkDigit: parsed.fields ? parsed.fields.checkDigit : null,
       checksumMatchesCommonScheme: parsed.fields ? parsed.fields.checksumMatch : null,
-      fields: fields,
-      ocrText: (state.ocr && state.ocr.raw) || ''
+      front: {},
+      back: {}
     };
+    ['front', 'back'].forEach(function (side) {
+      Object.keys(state.sides[side].fields).forEach(function (key) {
+        var field = state.sides[side].fields[key];
+        out[side][key] = {
+          value: field.value,
+          state: field.status,
+          source: 'ocr-suggestion'
+        };
+      });
+    });
+    return out;
   }
 
   $('exportBtn').addEventListener('click', function () {
@@ -575,15 +585,13 @@
 
   $('copyBtn').addEventListener('click', function () {
     var text = JSON.stringify(buildExport(), null, 2);
-    var done = function () {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    navigator.clipboard.writeText(text).then(function () {
       var btn = $('copyBtn');
       var old = btn.textContent;
       btn.textContent = t('result.copied');
       setTimeout(function () { btn.textContent = old; }, 1400);
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () {});
-    }
+    }, function () {});
   });
 
   /* ---------- boot ---------- */
@@ -593,7 +601,6 @@
     applyLang();
   });
 
-  // Keep the placeholder text bilingual.
   $('manualInput').setAttribute('data-i18n-ph', 'pick.numberPlaceholder');
   applyLang();
   showStep('pick');
