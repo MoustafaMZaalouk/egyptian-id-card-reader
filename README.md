@@ -9,10 +9,13 @@ leaves the device.
 Arabic interface first, English one tap away. Works on a phone in landscape or
 portrait, and in a desktop browser.
 
-![The reader after a run on the built-in sample card](docs/screenshot.png)
+| Front | Back |
+| --- | --- |
+| ![Front side after a run on the sample card](docs/screenshot-front.png) | ![Back side, two fields flagged yellow](docs/screenshot-back.png) |
 
-*(Screenshot from a run on the built-in sample card, which is drawn in the page
-from invented data.)*
+*Screenshots from real runs on the built-in sample cards, which are drawn in the
+page from invented data. In the back-side shot the two date fields came out
+mangled and are flagged yellow — that is the review state doing its job.*
 
 ---
 
@@ -23,7 +26,7 @@ There are two layers, and they are not equally good.
 | Layer | How it works | How reliable |
 | --- | --- | --- |
 | The 14-digit number | Parsed arithmetically: century, birth date, governorate, sex, check digit | **Exact.** No OCR involved. |
-| Name, address, other printed fields | tesseract.js with the Arabic model, in the browser | **Weak.** Suggestions only, always flagged for review. |
+| Name, address, other printed fields (front and back) | tesseract.js with the Arabic model, in the browser | **Weak.** Suggestions only, flagged for review when the content looks wrong. |
 
 Measured on 8 synthetic card images (see [Accuracy](#accuracy-what-we-actually-measured)):
 the 14-digit number came out of OCR **0/8** times, the name **4/8**, the address
@@ -99,6 +102,44 @@ algorithm, please open an issue.
 
 ---
 
+## The review rule (the yellow state)
+
+Every OCR field is editable and carries one of two states:
+
+- **yellow background, yellow border, yellow "راجعها" chip** — do not trust it yet.
+- **grey "مقروءة" chip** — nothing in the content looked wrong.
+
+The test is content-based and identical to the Android build:
+
+- the value is shorter than three characters;
+- the value is itself another label (a misread line);
+- Latin letters inside a field that should be Arabic (name, address, place of
+  birth, job, employer, spouse);
+- digits inside a name or a spouse name;
+- the same label was read twice with different values;
+- a date field whose value is not date-shaped;
+- the number field, when the digits do not pass structural validation.
+
+Editing a field clears its yellow state, because you have looked at it. The page
+quality figure next to each side ("جودة القراءة 76%") is Tesseract's own mean
+confidence for that image, not a per-field probability.
+
+## Front and back are read separately
+
+Each side has its own capture, its own corner correction, its own OCR pass and its
+own field set:
+
+- **Front:** name, address, place of birth, sex, religion, marital status, job.
+- **Back:** job/employer, marital status, religion, spouse name, issuing office,
+  issue date, expiry.
+
+Because Tesseract often emits a whole column of labels and then a whole column of
+values, the extractor keeps every line's vertical position and orders the lines by
+row before pairing label with value. Reading order alone pairs the wrong ones -
+that was the difference between two correct fields and eight on the sample back.
+
+---
+
 ## Accuracy: what we actually measured
 
 `tools/bench_ocr.py` renders a synthetic card with Pango (properly shaped
@@ -120,7 +161,14 @@ worst case     no     yes       no      yes
 
 **Number 0/8, name 4/8, address 0/8, short word 8/8.**
 
-One end-to-end run in a browser on the built-in sample card did better than the
+Runs on the built-in sample cards, in a real browser, after the geometry fix:
+
+- front: 4-6 of its 7 fields per run (the name and religion lines are the first to
+  drop out);
+- back: 6-8 of its 8 fields per run, with the two date fields consistently mangled
+  by OCR and flagged yellow rather than passed off as read.
+
+An earlier end-to-end run in a browser on the built-in sample card did better than the
 benchmark average: name, place of birth, job, marital status and religion came out
 correct, and the address came out with one digit wrong (`١٢` read as `١٠`). That is
 the normal shape of the result: most of it right, something small wrong, which is
