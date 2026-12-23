@@ -283,14 +283,33 @@
       alert(t('ocr.failed'));
       return;
     }
-    state.sides[side].prepared = window.CardWarp.prepare(warped, { scale: OCR_W / RECT_W });
-    state.sides[side].bands = numberBands(warped);
+    // Which way up is it? Matched from the card's printed corner features, not
+    // from OCR: Arabic read upside down still looks like Arabic to a recogniser.
+    var orientation = orientWarped(warped, side);
+    var upright = orientation.rotation ? rotateCanvas(warped, orientation.rotation) : warped;
+    state.sides[side].orientation = orientation;
+    state.sides[side].prepared = window.CardWarp.prepare(upright, { scale: OCR_W / RECT_W });
+    state.sides[side].bands = numberBands(upright);
     state.sides[side].scanned = true;
     showStep('result');
     renderNumber();
     renderSides();
     runOcr(side);
   });
+
+  function orientWarped(canvas, side) {
+    if (!window.IDOrient) return { rotation: 0, margin: 0 };
+    var small = document.createElement('canvas');
+    small.width = 400;
+    small.height = Math.round(canvas.height * (400 / canvas.width));
+    var ctx = small.getContext('2d');
+    ctx.drawImage(canvas, 0, 0, small.width, small.height);
+    try {
+      return window.IDOrient.score(ctx.getImageData(0, 0, small.width, small.height), side);
+    } catch (e) {
+      return { rotation: 0, margin: 0 };
+    }
+  }
 
   /* Bands that can carry the 14-digit number, in card space: the top strip and
      the two short edges rotated to horizontal (on this card generation the
