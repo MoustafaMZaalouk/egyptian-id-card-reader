@@ -210,10 +210,14 @@ TESSDATA_PREFIX=/tmp/tessdata python3 tools/bench_ocr.py
 5. **OCR.** [tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 with the
    `ara` model, loaded from a CDN on first use (~5 MB, then cached by the
    browser). An optional second pass restricts recognition to digits.
-6. **Field extraction.** Lines are matched against Arabic labels after
-   normalisation (diacritics, alef/ya/ta-marbuta forms), values are taken from the
-   same line or the next one, and every value carries the OCR confidence of the
-   line it came from.
+6. **Field extraction.** Two passes. The first is positional: a real Egyptian
+   card prints **no field labels**, so words are assigned to the field whose
+   region of the card they fall in (`js/slots.js`), and the three fields with a
+   fixed vocabulary - religion, marital status, gender - are read by the word
+   itself. Numbers and dates are found by shape anywhere on the side. The second
+   pass is the older label matcher (`js/fields.js`), kept as a fallback for
+   printed specimens that do carry labels. Every value still carries the review
+   flag described above.
 7. **Review.** Everything OCR produced is an editable field with a confidence
    badge. Nothing is presented as fact.
 

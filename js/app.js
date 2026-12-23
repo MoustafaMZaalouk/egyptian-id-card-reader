@@ -323,7 +323,33 @@
       : String(data.text || '').split('\n');
 
     var keys = side === 'front' ? window.IDFields.FRONT_KEYS : window.IDFields.BACK_KEYS;
+
+    // Positional pass first: a real card prints no field labels, so geometry and
+    // fixed vocabularies carry the read. The label pass stays as a fallback for
+    // the printed specimens that do carry labels.
+    var prepared = state.sides[side].prepared;
+    var frame = { w: (prepared && prepared.width) || 0, h: (prepared && prepared.height) || 0 };
+    var boxed = (data.lines || []).map(function (l) {
+      var b = l.bbox || {};
+      return {
+        text: l.text,
+        x: b.x0, y: b.y0,
+        w: (b.x1 - b.x0) || 0, h: (b.y1 - b.y0) || 0
+      };
+    });
+    var slotHits = (window.IDSlots && frame.w && frame.h)
+      ? window.IDSlots.extract(boxed, side, frame)
+      : {};
+
     var fields = window.IDFields.extract(lines, keys, true);
+    Object.keys(slotHits).forEach(function (key) {
+      var hit = slotHits[key];
+      fields[key] = {
+        value: hit.value,
+        status: window.IDFields.statusFor(key, hit.value, false, true),
+        source: hit.source
+      };
+    });
 
     // The number field's state comes from real structural validation, not a guess.
     if (fields.number) {
