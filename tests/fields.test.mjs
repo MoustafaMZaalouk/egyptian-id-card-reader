@@ -115,3 +115,12 @@ test('a date field that is not date-shaped is flagged', () => {
   );
   assert.equal(f.expiry.status, 'check');
 });
+
+test('a half-read date is flagged even when it has one separator', () => {
+  const f = IDFields.extract(
+    [{ text: 'تاريخ الإصدار :', x: 900, y: 460 }, { text: '٠/7', x: 300, y: 462 }],
+    IDFields.BACK_KEYS,
+    true
+  );
+  assert.equal(f.issueDate.status, 'check');
+});

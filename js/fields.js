@@ -94,7 +94,7 @@
   function statusFor(key, value, duplicate, numberOk) {
     if (duplicate) return 'check';
     if (value.length < 3) return 'check';
-    if (DATE_FIELDS[key] && !DATE_LIKE.test(value)) return 'check';
+    if (DATE_FIELDS[key] && (value.length < 6 || !DATE_LIKE.test(value))) return 'check';
     if (ARABIC_FIELDS[key] && LATIN.test(value)) return 'check';
     if ((key === 'name' || key === 'spouse') && ANY_DIGIT.test(value)) return 'check';
     if (key === 'number' && !numberOk) return 'check';
@@ -102,7 +102,7 @@
   }
 
   var DATE_FIELDS = { issueDate: 1, expiry: 1 };
-  var DATE_LIKE = /[0-9٠-٩]{1,4}\s*[\/.\-]\s*[0-9٠-٩]{1,2}/;
+  var DATE_LIKE = /[0-9٠-٩]{1,4}\s*[\/.\-]\s*[0-9٠-٩]{1,2}\s*[\/.\-]\s*[0-9٠-٩]{1,4}/;
 
   /*
    * extract(items, keys, numberOk) -> { key: { value, status } }
