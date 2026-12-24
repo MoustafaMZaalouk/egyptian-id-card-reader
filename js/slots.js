@@ -112,6 +112,24 @@
     return clean(sorted.map(function (i) { return i.text; }).join(' '));
   }
 
+  /* Group items into printed rows by their vertical centre. A card's rows are
+     well separated, so a tolerance of 3% of the card height is safe. */
+  function toRows(items) {
+    var sorted = items.slice().sort(function (a, b) { return a.cy - b.cy; });
+    var rows = [];
+    sorted.forEach(function (item) {
+      var row = rows[rows.length - 1];
+      if (row && Math.abs(item.cy - row.cy) <= 0.028) {
+        row.items.push(item);
+        row.cy = (row.cy * (row.items.length - 1) + item.cy) / row.items.length;
+      } else {
+        rows.push({ cy: item.cy, items: [item] });
+      }
+    });
+    rows.forEach(function (row) { row.text = joinSlot(row.items); });
+    return rows;
+  }
+
   function findWordField(items, key) {
     var words = WORD_FIELDS[key];
     for (var i = 0; i < items.length; i++) {
@@ -146,10 +164,82 @@
     return '';
   }
 
+  /* The back prints one value per row, in a fixed order, with no labels. Read it
+     row by row instead of by fixed rectangles: the rectangles were tall enough to
+     swallow three rows at once, which is how a job came out as
+     "job + employer + marital". Rows are taken top to bottom; a row that is a
+     known word or a date fills its own field, and the remaining rows fill the
+     remaining text fields in the order the card prints them. */
+  var BACK_TEXT_ORDER = ['job', 'employer', 'spouse', 'issue'];
+
+  var BACK_LABELS = {
+    job: 'المهنة', employer: 'جهة العمل', marital: 'الحالة الاجتماعية',
+    religion: 'الديانة', spouse: 'اسم الزوجة', issue: 'جهة الإصدار',
+    issueDate: 'تاريخ الإصدار', expiry: 'تاريخ الانتهاء'
+  };
+
+  function extractBack(norm) {
+    var out = {};
+    var rows = toRows(norm);
+    var dates = [];
+    var texts = [];
+
+    rows.forEach(function (row) {
+      var num = findNumber([{ text: row.text }]);
+      if (num) {
+        if (!out.number) out.number = { value: num, source: 'pattern' };
+        return;
+      }
+      // Fixed-vocabulary fields are matched word by word: one printed row can
+      // carry two of them ("ذكر مسلم أعزب"), and a row-level match would take
+      // the first and lose the rest.
+      var leftover = [];
+      row.items.forEach(function (item) {
+        var word = findWordField([item], 'religion');
+        if (word && !out.religion) { out.religion = { value: clean(word), source: 'word' }; return; }
+        word = findWordField([item], 'marital');
+        if (word && !out.marital) { out.marital = { value: clean(word), source: 'word' }; return; }
+        word = findWordField([item], 'gender');
+        if (word && !out.gender) { out.gender = { value: clean(word), source: 'word' }; return; }
+        leftover.push(item);
+      });
+      var text = joinSlot(leftover);
+      if (!text) return;
+      var date = findDate([{ text: text }]);
+      if (date) { dates.push(date); return; }
+      if (text.length >= 3) texts.push(text);
+    });
+
+    // The last date on the back is the expiry; the one before it, when there is
+    // one, is the issue date.
+    if (dates.length === 1) out.expiry = { value: dates[0], source: 'row' };
+    if (dates.length >= 2) {
+      out.issueDate = { value: dates[dates.length - 2], source: 'row' };
+      out.expiry = { value: dates[dates.length - 1], source: 'row' };
+    }
+
+    BACK_TEXT_ORDER.forEach(function (key, i) {
+      if (texts[i] && !out[key]) out[key] = { value: texts[i], source: 'row' };
+    });
+
+    // A row that is only a label ("المهنة :") is not a value.
+    Object.keys(out).forEach(function (key) {
+      var v = normalizeArabic(out[key].value);
+      for (var labelKey in BACK_LABELS) {
+        if (normalizeArabic(BACK_LABELS[labelKey]) === v) delete out[key];
+      }
+    });
+    return out;
+  }
+
   /* extract(items, side, frame) -> { key: { value, source } }
-     source is 'slot' (positional), 'word' (fixed vocabulary) or 'pattern'. */
+     source is 'slot' (positional), 'row' (one printed row), 'word' (fixed
+     vocabulary) or 'pattern'. */
   function extract(items, side, frame) {
     var norm = normalizeItems(items, frame);
+    if (!norm.length) return {};
+    if (side === 'back') return extractBack(norm);
+
     var out = {};
     var slots = slotsFor(side);
 
@@ -165,13 +255,11 @@
         return;
       }
 
-      if (slot.key === 'expiry') {
-        var date = findDate(inside);
-        if (date) out.expiry = { value: date, source: 'pattern' };
-        return;
-      }
-
-      var text = joinSlot(inside);
+      // A slot that holds several printed rows takes the top one: the first row
+      // under a region's top edge is the value printed for it.
+      var rows = toRows(inside);
+      var chosen = slot.key === 'address' ? rows : rows.slice(0, 1);
+      var text = joinSlot(chosen.reduce(function (acc, r) { return acc.concat(r.items); }, []));
       if (text.length >= 3) out[slot.key] = { value: text, source: 'slot' };
     });
 
@@ -188,6 +276,7 @@
     BACK_SLOTS: BACK_SLOTS,
     WORD_FIELDS: WORD_FIELDS,
     extract: extract,
+    toRows: toRows,
     normalizeDigits: normalizeDigits,
     normalizeArabic: normalizeArabic
   };
