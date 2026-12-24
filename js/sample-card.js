@@ -1,7 +1,12 @@
 /*
- * The sample cards, drawn in the browser. Both sides are generated from the format
- * rules and contain invented data only: no real person's card, name, address or
- * number is stored in this repository.
+ * The sample cards, drawn in the browser. Both sides are generated from the
+ * format rules and contain invented data only: no real person's card, name,
+ * address or number is stored in this repository.
+ *
+ * The layout deliberately matches a real card rather than a printed specimen:
+ * green emblem top-left, crest top-right, portrait lower-left, the number across
+ * the top, then name and address with no field labels. That is what the readers
+ * are built for, so the sample exercises the same path a real photo does.
  */
 (function (root) {
   'use strict';
@@ -11,6 +16,7 @@
     numberAr: '٢٩٥٠٣٠٨٢٩٠٤٢٢١',
     name: 'فاطمة أحمد علي',
     address: '١٢ شارع النموذج، الأقصر',
+    address2: 'الأقصر',
     birthDate: '١٩٩٥/٠٣/٠٨',
     birthPlace: 'الأقصر',
     gender: 'أنثى',
@@ -31,6 +37,11 @@
     expiry: '٢٠٢٨/٠٥/١١'
   };
 
+  var CREAM = '#e9eee4';
+  var INK = '#16211c';
+  var GREEN = '#186044';
+  var ARABIC = '"Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
+
   function noise(ctx, w, h) {
     var img = ctx.getImageData(0, 0, w, h);
     var d = img.data;
@@ -41,108 +52,134 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  function header(ctx, w, h) {
-    ctx.fillStyle = '#1f6b4f';
-    ctx.fillRect(0, 0, w, h * 0.13);
+  function emblem(ctx, w, h) {
+    var x0 = w * 0.02, y0 = h * 0.02, x1 = w * 0.30, y1 = h * 0.42;
+    ctx.fillStyle = GREEN;
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = '600 ' + Math.round(h * 0.045) + 'px ' + ARABIC;
+    ctx.fillText('جمهورية مصر العربية', (x0 + x1) / 2, y0 + h * 0.07);
+    var cx = (x0 + x1) / 2, cy = y0 + h * 0.20;
+    ctx.fillStyle = '#d4b45c';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h * 0.06);
+    ctx.lineTo(cx + w * 0.035, cy + h * 0.05);
+    ctx.lineTo(cx - w * 0.035, cy + h * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '500 ' + Math.round(h * 0.030) + 'px ' + ARABIC;
+    ctx.fillText('بطاقة تحقيق الشخصية', (x0 + x1) / 2, y1 - h * 0.05);
+  }
+
+  function crest(ctx, w, h) {
+    var cx = w * 0.875, cy = h * 0.175;
+    ctx.fillStyle = '#2e3630';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w * 0.055, h * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c6a858';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h * 0.055);
+    ctx.lineTo(cx + w * 0.030, cy + h * 0.045);
+    ctx.lineTo(cx - w * 0.030, cy + h * 0.045);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function portrait(ctx, w, h) {
+    var x0 = w * 0.04, y0 = h * 0.50, x1 = w * 0.33, y1 = h * 0.96;
+    ctx.fillStyle = '#3e4440';
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    var pw = x1 - x0, ph = y1 - y0;
+    ctx.fillStyle = '#78706a';
+    ctx.beginPath();
+    ctx.ellipse(x0 + pw / 2, y0 + ph * 0.30, pw * 0.22, ph * 0.19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#58544e';
+    ctx.beginPath();
+    ctx.ellipse(x0 + pw / 2, y0 + ph * 0.85, pw * 0.40, ph * 0.30, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function mask(ctx, w, h) {
+    var x0 = w * 0.02, y0 = h * 0.08, x1 = w * 0.24, y1 = h * 0.58;
+    ctx.fillStyle = '#3a423c';
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    var cx = (x0 + x1) / 2;
+    ctx.fillStyle = '#b09450';
+    ctx.beginPath();
+    ctx.moveTo(cx, y0 + h * 0.03);
+    ctx.lineTo(x1 - w * 0.015, y0 + h * 0.09);
+    ctx.lineTo(cx, y1 - h * 0.03);
+    ctx.lineTo(x0 + w * 0.015, y0 + h * 0.09);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function barcode(ctx, w, h) {
+    var x0 = w * 0.08, y0 = h * 0.80, x1 = w * 0.92, y1 = h * 0.96;
+    ctx.fillStyle = '#fafaf8';
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fillStyle = '#121614';
+    var x = x0 + 10;
+    var seed = 7;
+    while (x < x1 - 14) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      var bw = 3 + (seed % 7);
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      if (seed % 10 < 6) ctx.fillRect(x, y0 + 8, bw, (y1 - y0) - 16);
+      x += bw + 3 + (seed % 4);
+    }
+  }
+
+  function numberLine(ctx, w, h, text) {
+    ctx.fillStyle = INK;
     ctx.textAlign = 'right';
-    ctx.font = '600 ' + Math.round(h * 0.052) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-    ctx.fillText('جمهورية مصر العربية', w - h * 0.05, h * 0.062);
-    ctx.textAlign = 'left';
-    ctx.font = '500 ' + Math.round(h * 0.036) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-    ctx.fillText('بطاقة تحقيق الشخصية', h * 0.05, h * 0.06);
+    ctx.font = '700 ' + Math.round(h * 0.052) + 'px ' + ARABIC;
+    ctx.fillText(text, w * 0.72, h * 0.145);
   }
 
   function drawFront(ctx, w, h) {
-    ctx.fillStyle = '#e9eee4';
+    ctx.fillStyle = CREAM;
     ctx.fillRect(0, 0, w, h);
-    header(ctx, w, h);
+    emblem(ctx, w, h);
+    crest(ctx, w, h);
+    portrait(ctx, w, h);
+    numberLine(ctx, w, h, FRONT.numberAr);
 
-    var pw = w * 0.19, ph = h * 0.44;
-    var px = w - pw - h * 0.05, py = h * 0.19;
-    ctx.fillStyle = '#c9d3cc';
-    ctx.fillRect(px, py, pw, ph);
-    ctx.fillStyle = '#9aa8a0';
-    ctx.beginPath();
-    ctx.arc(px + pw / 2, py + ph * 0.36, ph * 0.17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(px + pw / 2, py + ph * 0.92, pw * 0.34, ph * 0.3, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    var labelX = px - w * 0.03;
-    var rows = [
-      ['الاسم', FRONT.name],
-      ['العنوان', FRONT.address],
-      ['تاريخ الميلاد', FRONT.birthDate],
-      ['محل الميلاد', FRONT.birthPlace],
-      ['الجنس', FRONT.gender],
-      ['الديانة', FRONT.religion],
-      ['الحالة الاجتماعية', FRONT.marital],
-      ['المهنة', FRONT.job]
-    ];
+    var right = w * 0.96;
     ctx.textAlign = 'right';
-    rows.forEach(function (row, i) {
-      var y = h * 0.22 + i * h * 0.075;
-      ctx.fillStyle = '#4c5a52';
-      ctx.font = '500 ' + Math.round(h * 0.026) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-      ctx.fillText(row[0] + ' :', labelX, y);
-      ctx.fillStyle = '#16211c';
-      ctx.font = '600 ' + Math.round(h * 0.032) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-      ctx.fillText(row[1], labelX - w * 0.22, y);
-    });
-
-    numberBox(ctx, w, h, FRONT.numberAr);
-    footerNote(ctx, w, h);
+    ctx.fillStyle = INK;
+    ctx.font = '600 ' + Math.round(h * 0.046) + 'px ' + ARABIC;
+    ctx.fillText(FRONT.name, right, h * 0.25);
+    ctx.font = '500 ' + Math.round(h * 0.034) + 'px ' + ARABIC;
+    ctx.fillText(FRONT.address, right, h * 0.41);
+    ctx.fillText(FRONT.address2, right, h * 0.48);
+    ctx.fillText(FRONT.job, right, h * 0.62);
+    ctx.fillStyle = '#4c5a52';
+    ctx.font = '500 ' + Math.round(h * 0.030) + 'px ' + ARABIC;
+    ctx.fillText(FRONT.gender + '   ' + FRONT.religion + '   ' + FRONT.marital, right, h * 0.70);
   }
 
   function drawBack(ctx, w, h) {
-    ctx.fillStyle = '#e9eee4';
+    ctx.fillStyle = CREAM;
     ctx.fillRect(0, 0, w, h);
-    header(ctx, w, h);
+    mask(ctx, w, h);
+    barcode(ctx, w, h);
 
     var rows = [
-      ['الرقم القومي', BACK.numberAr],
-      ['المهنة', BACK.job],
-      ['جهة العمل', BACK.employer],
-      ['الحالة الاجتماعية', BACK.marital],
-      ['الديانة', BACK.religion],
-      ['اسم الزوجة', BACK.spouse],
-      ['جهة الإصدار', BACK.issue],
-      ['تاريخ الإصدار', BACK.issueDate],
-      ['تاريخ الانتهاء', BACK.expiry]
+      BACK.numberAr, BACK.job, BACK.employer, BACK.marital, BACK.religion,
+      BACK.spouse, BACK.issue, BACK.issueDate, BACK.expiry
     ];
-    var labelX = w - h * 0.06;
+    var right = w * 0.96;
     ctx.textAlign = 'right';
-    rows.forEach(function (row, i) {
-      var y = h * 0.19 + i * h * 0.078;
-      ctx.fillStyle = '#4c5a52';
-      ctx.font = '500 ' + Math.round(h * 0.026) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-      ctx.fillText(row[0] + ' :', labelX, y);
-      ctx.fillStyle = '#16211c';
-      ctx.font = '600 ' + Math.round(h * 0.031) + 'px "Noto Sans Arabic", "Segoe UI", Arial, sans-serif';
-      ctx.fillText(row[1], labelX - w * 0.26, y);
+    ctx.fillStyle = INK;
+    ctx.font = '600 ' + Math.round(h * 0.030) + 'px ' + ARABIC;
+    rows.forEach(function (value, i) {
+      ctx.fillText(value, right, h * 0.14 + i * h * 0.073);
     });
-
-    footerNote(ctx, w, h);
-  }
-
-  function numberBox(ctx, w, h, number) {
-    var nbY = h * 0.87;
-    ctx.strokeStyle = '#1f6b4f';
-    ctx.lineWidth = Math.max(2, h * 0.004);
-    ctx.strokeRect(w * 0.05, nbY - h * 0.055, w * 0.62, h * 0.075);
-    ctx.fillStyle = '#16211c';
-    ctx.textAlign = 'center';
-    ctx.font = '700 ' + Math.round(h * 0.046) + 'px "SF Mono", Consolas, monospace';
-    ctx.fillText(number, w * 0.36, nbY);
-  }
-
-  function footerNote(ctx, w, h) {
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#7d8a83';
-    ctx.font = '500 ' + Math.round(h * 0.022) + 'px "Segoe UI", Arial, sans-serif';
-    ctx.fillText('نموذج تجريبي — بيانات غير حقيقية', w * 0.05, h * 0.965);
   }
 
   /* Render a side as a slightly tilted "photo" on a dark surface, which is what
