@@ -74,16 +74,16 @@
   }
 
   function crest(ctx, w, h) {
-    var cx = w * 0.875, cy = h * 0.175;
+    var cx = w * 0.885, cy = h * 0.105;
     ctx.fillStyle = '#2e3630';
     ctx.beginPath();
-    ctx.ellipse(cx, cy, w * 0.055, h * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, w * 0.042, h * 0.075, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#c6a858';
     ctx.beginPath();
-    ctx.moveTo(cx, cy - h * 0.055);
-    ctx.lineTo(cx + w * 0.030, cy + h * 0.045);
-    ctx.lineTo(cx - w * 0.030, cy + h * 0.045);
+    ctx.moveTo(cx, cy - h * 0.032);
+    ctx.lineTo(cx + w * 0.022, cy + h * 0.028);
+    ctx.lineTo(cx - w * 0.022, cy + h * 0.028);
     ctx.closePath();
     ctx.fill();
   }
@@ -153,13 +153,14 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = INK;
     ctx.font = '600 ' + Math.round(h * 0.046) + 'px ' + ARABIC;
-    ctx.fillText(FRONT.name, right, h * 0.25);
+    ctx.fillText(FRONT.name, right, h * 0.26);
     ctx.font = '500 ' + Math.round(h * 0.034) + 'px ' + ARABIC;
     ctx.fillText(FRONT.address, right, h * 0.41);
     ctx.fillText(FRONT.address2, right, h * 0.48);
+    ctx.font = '500 ' + Math.round(h * 0.038) + 'px ' + ARABIC;
     ctx.fillText(FRONT.job, right, h * 0.62);
     ctx.fillStyle = '#4c5a52';
-    ctx.font = '500 ' + Math.round(h * 0.030) + 'px ' + ARABIC;
+    ctx.font = '500 ' + Math.round(h * 0.034) + 'px ' + ARABIC;
     ctx.fillText(FRONT.gender + '   ' + FRONT.religion + '   ' + FRONT.marital, right, h * 0.70);
   }
 
@@ -185,7 +186,7 @@
   /* Render a side as a slightly tilted "photo" on a dark surface, which is what
      the corner step and the OCR pass have to cope with. */
   function render(side) {
-    var W = 1400, H = 1050;
+    var W = 1800, H = 1350;
     var scene = document.createElement('canvas');
     scene.width = W;
     scene.height = H;
@@ -194,7 +195,7 @@
     ctx.fillStyle = '#22262b';
     ctx.fillRect(0, 0, W, H);
 
-    var cardW = 1180, cardH = Math.round(cardW * 54 / 85.6);
+    var cardW = 1600, cardH = Math.round(cardW * 54 / 85.6);
     var card = document.createElement('canvas');
     card.width = cardW;
     card.height = cardH;
