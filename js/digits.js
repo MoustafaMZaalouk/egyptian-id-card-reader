@@ -199,11 +199,13 @@
    * height is comparable to the median height in the band and that are narrow
    * enough not to be a block; those are then clustered by their vertical centre
    * and the biggest line wins. */
-  function numberLine(comps, bandW, bandH) {
+  function numberLine(comps, bandW, bandH, lenient) {
+    var minArea = lenient ? 6 : 12;
+    var areaFloor = lenient ? 0 : 0.0001 * bandW * bandH;
     var usable = comps.filter(function (c) {
       var ch = c.y1 - c.y0;
       var cw = c.x1 - c.x0;
-      return ch >= 6 && cw >= 2 && c.count >= 12 && c.count >= 0.0001 * bandW * bandH;
+      return ch >= 6 && cw >= 2 && c.count >= minArea && c.count >= areaFloor;
     });
     if (usable.length < 6) return [];
 
@@ -214,7 +216,8 @@
     var candidates = usable.filter(function (c) {
       var ch = c.y1 - c.y0;
       var cw = c.x1 - c.x0;
-      return ch >= medianH * 0.1 && ch <= medianH * 2.4 && cw <= medianH * 2.2;
+      var floor = lenient ? 0.04 : 0.1;
+      return ch >= medianH * floor && ch <= medianH * 2.4 && cw <= medianH * 2.2;
     });
     if (candidates.length < 6) return [];
 
@@ -285,7 +288,15 @@
   function readAt(gs, thr) {
     var tpl = buildTemplates();
     if (!tpl.length) return null;
-    var comps = numberLine(components(gs, thr), gs.w, gs.h);
+    var all = components(gs, thr);
+    var comps = numberLine(all, gs.w, gs.h, false);
+    // A dot-shaped ٠ is much smaller than the other digits; when the strict pass
+    // comes out short, the line is retried with the size floor lowered. The
+    // fourteen-glyph requirement is what keeps dust from passing.
+    if (comps.length < 13) {
+      var lenient = numberLine(all, gs.w, gs.h, true);
+      if (lenient.length > comps.length) comps = lenient;
+    }
     var boxes = [];
     comps.forEach(function (c) { splitWide(gs, c, thr, boxes); });
     boxes.sort(function (a, b) { return a.x0 - b.x0; });
