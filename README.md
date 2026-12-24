@@ -14,8 +14,11 @@ portrait, and in a desktop browser.
 | ![Front side after a run on the sample card](docs/screenshot-front.png) | ![Back side, two fields flagged yellow](docs/screenshot-back.png) |
 
 *Screenshots from real runs on the built-in sample cards, which are drawn in the
-page from invented data. In the back-side shot the two date fields came out
-mangled and are flagged yellow — that is the review state doing its job.*
+page from invented data. Front: the number was read from the image, parsed, and
+the name and address came out right. Back: the fields are wrong in the way the
+numbers above describe - and the expiry, though mangled, still passed the date
+shape test and shows as read, which is a known gap in the review rule rather than
+the rule working.*
 
 ---
 
