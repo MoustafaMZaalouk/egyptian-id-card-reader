@@ -29,10 +29,10 @@ There are two layers, and they are not equally good.
 | Name, address, other printed fields (front and back) | tesseract.js with the Arabic model, in the browser | **Weak.** Suggestions only, flagged for review when the content looks wrong. |
 
 Measured on 8 synthetic card images (see [Accuracy](#accuracy-what-we-actually-measured)):
-the 14-digit number came out of OCR **0/8** times, the name **4/8**, the address
-**0/8**. So the number is a field you type or correct by hand (it takes a few
-seconds), and the parsed panel below it is then exact. OCR is there to save you
-typing a name and an address, not to replace checking them.
+the 14-digit number comes out exactly **2/8** times, the name **4/4**, the address
+**0/4**. The number is still a field to check and correct by hand; the parsed panel
+below it is then exact. OCR is there to save you typing a name, not to replace
+checking it.
 
 If you want automatic reading of the printed fields to be dependable, browser
 Arabic OCR is the wrong tool. The realistic alternatives are an Android build
@@ -142,57 +142,78 @@ that was the difference between two correct fields and eight on the sample back.
 
 ## Accuracy: what we actually measured
 
-`tools/bench_ocr.py` renders a synthetic card with Pango (properly shaped
-Arabic), places it in a synthetic photo with a projective transform, degrades it
-eight ways, then runs the app's own pipeline (perspective correction, grayscale,
-contrast stretch, upscale to 1600 px, Tesseract with the Arabic model).
+Two tools, both in `tools/`, and both run against **synthetic cards only**:
+invented names, addresses, numbers and dates, drawn by `tools/render_samples.py`
+and photographed with tilt, perspective, blur, JPEG loss, noise and uneven light.
+
+`tools/score.mjs` runs the code the page ships - the corner guess, the 3200 px
+perspective correction, the orientation template, the band crops, the slot and
+label readers - with tesseract.js and the same Arabic model, then compares each
+field with the truth the renderer used. Correctness, not "something appeared".
+
+Eight sides, sixty field instances, about 28 seconds:
+
+| field | correct / wrong / missing | |
+| --- | --- | --- |
+| number | **2 / 2 / 4** | read glyph by glyph, see below |
+| name | 4 / 0 / 0 | |
+| address | 0 / 4 / 0 | every one off by a misread Arabic-Indic digit inside it |
+| job | 1 / 3 / 4 | the front has no job slot; found only when labels are printed |
+| employer | 1 / 3 / 0 | |
+| marital | 5 / 0 / 3 | |
+| religion | 4 / 1 / 3 | |
+| gender | 2 / 0 / 2 | |
+| spouse | 2 / 2 / 0 | |
+| issue office | 4 / 0 / 0 | |
+| issue date | 0 / 2 / 2 | |
+| expiry | 0 / 4 / 0 | dates come out mangled; flagged yellow, never passed off as read |
+
+Orientation was right on 8 of 8 sides, and the "as shipped" and "forced upright"
+columns of the harness are identical, so orientation is no longer what costs
+reads.
+
+### Why the number needed its own reader
+
+Tesseract's Arabic model cannot name Arabic-Indic digits. Measured
+(`tools/digit_classes_probe.py`), asked to read one isolated, padded glyph at a
+time:
 
 ```
-variant      number   name    address   job
-clean          no      no       no      yes
-rotate 4°      no      no       no      yes
-perspective    no     yes       no      yes
-blur           no     yes       no      yes
-jpeg q32       no      no       no      yes
-low light      no      no       no      yes
-glare          no     yes       no      yes
-worst case     no     yes       no      yes
+Arabic-Indic ٠-٩ with the Arabic model : 1 of 10 correct
+Latin digits 0-9 with the same model   : 10 of 10 correct
+Arabic-Indic ٠-٩ with the English model: 0 of 10 correct
 ```
 
-**Number 0/8, name 4/8, address 0/8, short word 8/8.**
+So resolution and the choice of Arabic model were never the problem: the digit
+classes themselves are. `js/digits.js` reads the number the other way round. The
+band is binarised, split into glyphs, and each glyph is compared with templates of
+٠-٩ rendered in the page's own font at run time. The assembled number is then
+validated exactly as before - checksum, birth date, governorate - so a misread
+digit shows up as a yellow field, never as a silent wrong value.
 
-Runs on the built-in sample cards, in a real browser, after the geometry fix:
+That took the number from 0 of 8 to 2 of 8 on these samples, and both of those are
+front sides; it is the part that still needs work. The failures are segmentation,
+not classification: on a soft photo two glyphs touch and merge, or one is cut in
+half, and the line no longer has fourteen members.
 
-- front: 4-6 of its 7 fields per run (the name and religion lines are the first to
-  drop out);
-- back: 6-8 of its 8 fields per run, with the two date fields consistently mangled
-  by OCR and flagged yellow rather than passed off as read.
+### Caveats, in both directions
 
-An earlier end-to-end run in a browser on the built-in sample card did better than the
-benchmark average: name, place of birth, job, marital status and religion came out
-correct, and the address came out with one digit wrong (`١٢` read as `١٠`). That is
-the normal shape of the result: most of it right, something small wrong, which is
-why every field is editable and flagged. A digits-only pass over
-the bottom strip of the card did not rescue the number either: it produced
-partial runs like `2904222` out of 14 digits.
-
-Caveats on these numbers, in both directions:
-
-- These are **synthetic renders, not photographs of real cards**. We have no real
-  card photos and will not put a real person's data in a test fixture.
-- The render is our own approximation of the card's layout and print size, so the
-  figures are indicative, not a specification. Larger, bolder print does better;
-  small print on a curved laminated card does worse.
-- Tesseract's Arabic model (`tessdata_fast`) is weak on short strings and on
-  Arabic-Indic digit runs, which is exactly what a card is full of.
+- These are **synthetic renders, not photographs of real cards**. They carry no
+  security printing, no microdots, no laminate glare from a real lamp, and the
+  layout is our own reading of one card generation.
+- The print is clean and large, so these numbers are a **floor for layout and OCR
+  behaviour**, not a promise about a real card.
+- The back side is read row by row in the order the card prints its fields, which
+  is an assumption about the card, not a measured fact.
 
 Rerun it yourself:
 
 ```bash
-# needs tesseract, ImageMagick with Pango, Pillow, and ara.traineddata in $TESSDATA_PREFIX
-curl -L -o /tmp/tessdata/ara.traineddata \
-  https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata
-TESSDATA_PREFIX=/tmp/tessdata python3 tools/bench_ocr.py
+npm install tesseract.js canvas        # in the repository root
+python3 tools/render_samples.py --out /tmp/id-samples
+curl -L -o /tmp/tessdata-best/ara.traineddata \
+  https://github.com/tesseract-ocr/tessdata_best/raw/main/ara.traineddata
+LANG_DIR=/tmp/tessdata-best node tools/score.mjs --samples /tmp/id-samples
 ```
 
 ---
@@ -211,8 +232,13 @@ TESSDATA_PREFIX=/tmp/tessdata python3 tools/bench_ocr.py
 4. **Preprocessing.** Grayscale, 2nd/98th percentile contrast stretch, upscale to
    1600 px wide.
 5. **OCR.** [tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 with the
-   `ara` model, loaded from a CDN on first use (~5 MB, then cached by the
-   browser). An optional second pass restricts recognition to digits.
+   `ara` model from `tessdata_best` - the most accurate of the three official
+   Arabic models, and the same file the Android build ships - loaded from a CDN on
+   first use (12.6 MB, pinned to a commit, then cached by the browser). A separate
+   digits-only pass runs on the number bands.
+6. **The number.** Read glyph by glyph against locally rendered templates, then
+   validated: checksum, birth date, governorate. See
+   [Why the number needed its own reader](#why-the-number-needed-its-own-reader).
 6. **Number pass.** The 14-digit number gets its own pass: the top strip and
    both short edges, rotated to horizontal, read digits-only, and a candidate is
    kept only when it parses as a real number.
