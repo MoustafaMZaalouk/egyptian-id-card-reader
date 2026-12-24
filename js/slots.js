@@ -232,6 +232,25 @@
     return out;
   }
 
+  /* An address is two or three tightly spaced lines. Anything further down is a
+     different field that happens to fall inside the same rectangle - the job line
+     sat inside the address slot and came out glued to the address. Lines are
+     grouped by spacing, and only the first group is the address. */
+  function addressRows(rows) {
+    if (rows.length <= 1) return rows;
+    var gaps = [];
+    for (var i = 1; i < rows.length; i++) gaps.push(rows[i].cy - rows[i - 1].cy);
+    gaps.sort(function (a, b) { return a - b; });
+    var median = gaps[Math.floor(gaps.length / 2)];
+    var out = [rows[0]];
+    for (var j = 1; j < rows.length; j++) {
+      var gap = rows[j].cy - rows[j - 1].cy;
+      if (gap > median * 1.6) break;
+      out.push(rows[j]);
+    }
+    return out;
+  }
+
   /* extract(items, side, frame) -> { key: { value, source } }
      source is 'slot' (positional), 'row' (one printed row), 'word' (fixed
      vocabulary) or 'pattern'. */
@@ -258,7 +277,7 @@
       // A slot that holds several printed rows takes the top one: the first row
       // under a region's top edge is the value printed for it.
       var rows = toRows(inside);
-      var chosen = slot.key === 'address' ? rows : rows.slice(0, 1);
+      var chosen = slot.key === 'address' ? addressRows(rows) : rows.slice(0, 1);
       var text = joinSlot(chosen.reduce(function (acc, r) { return acc.concat(r.items); }, []));
       if (text.length >= 3) out[slot.key] = { value: text, source: 'slot' };
     });
