@@ -10,7 +10,14 @@
   'use strict';
 
   var TESSERACT_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-  var LANG_PATH = 'https://tessdata.projectnaptha.com/4.0.0';
+
+  /* The Arabic model is tessdata_best: the slowest and most accurate of the
+     three official Arabic models, and the same file the Android build ships.
+     The default model a tesseract.js CDN hands out is the smaller, weaker one.
+     Pinned to a commit so the model cannot change under the app. It is 12.6 MB,
+     downloaded once and then kept in the browser's cache. */
+  var LANG_PATH = 'https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_best@9ddc24e750eec0994223a9edc3fcb434a2244f3b';
+  var MODEL_NAME = 'tessdata_best/ara';
 
   var workerPromise = null;
   var progressCb = null;
@@ -33,6 +40,7 @@
       workerPromise = loadScript(TESSERACT_CDN).then(function () {
         return window.Tesseract.createWorker('ara', 1, {
           langPath: LANG_PATH,
+          gzip: false,
           logger: function (m) { if (progressCb) progressCb(m); }
         });
       });
@@ -87,7 +95,8 @@
   root.IDOcr = {
     recognize: recognize,
     normalizeArabic: normalizeArabic,
-    terminate: terminate
+    terminate: terminate,
+    MODEL_NAME: MODEL_NAME
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
