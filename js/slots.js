@@ -241,11 +241,13 @@
     var gaps = [];
     for (var i = 1; i < rows.length; i++) gaps.push(rows[i].cy - rows[i - 1].cy);
     gaps.sort(function (a, b) { return a - b; });
-    var median = gaps[Math.floor(gaps.length / 2)];
+    // The tightest line spacing is the address's own; a gap noticeably larger
+    // than that belongs to the next field down.
+    var tight = gaps[0];
     var out = [rows[0]];
     for (var j = 1; j < rows.length; j++) {
       var gap = rows[j].cy - rows[j - 1].cy;
-      if (gap > median * 1.6) break;
+      if (gap > tight * 1.8) break;
       out.push(rows[j]);
     }
     return out;
