@@ -113,23 +113,28 @@
     if (templates) return templates;
     templates = [];
     var size = 96;
-    for (var d = 0; d < 10; d++) {
-      var c = document.createElement('canvas');
-      c.width = size * 2;
-      c.height = size * 2;
-      var ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.fillStyle = '#000000';
-      ctx.font = size + 'px ' + FONT_STACK;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(AR.charAt(d), c.width / 2, c.height / 2);
-      var gs = gray(ctx.getImageData(0, 0, c.width, c.height));
-      var thr = otsu(gs);
-      var box = inkBox(gs, thr);
-      if (box) templates.push({ digit: String(d), bits: normalise(gs, box, thr) });
-    }
+    // Two weights: a card prints the number bold, and the page's font may be a
+    // fallback whose bold is synthesised, so both are rendered and the glyph
+    // takes whichever matches better.
+    [400, 700].forEach(function (weight) {
+      for (var d = 0; d < 10; d++) {
+        var c = document.createElement('canvas');
+        c.width = size * 2;
+        c.height = size * 2;
+        var ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#000000';
+        ctx.font = weight + ' ' + size + 'px ' + FONT_STACK;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(AR.charAt(d), c.width / 2, c.height / 2);
+        var gs = gray(ctx.getImageData(0, 0, c.width, c.height));
+        var thr = otsu(gs);
+        var box = inkBox(gs, thr);
+        if (box) templates.push({ digit: String(d), bits: normalise(gs, box, thr) });
+      }
+    });
     return templates;
   }
 
