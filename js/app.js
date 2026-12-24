@@ -311,51 +311,46 @@
     }
   }
 
-  /* Bands that can carry the 14-digit number, in card space: the top strip and
-     the two short edges rotated to horizontal (on this card generation the
-     number runs along a short edge). Full rectification resolution. */
+  /* Bands that can carry the 14-digit number, in card space. The geometry
+     lives in js/bands.js so the measurement harness uses the same crop code. */
   function numberBands(warped) {
-    var w = warped.width;
-    var h = warped.height;
-    var out = [];
-    out.push({ canvas: cropCanvas(warped, 0.18 * w, 0, w, 0.30 * h), rotate: 0 });
-    out.push({ canvas: cropCanvas(warped, 0.70 * w, 0, w, h), rotate: -90 });
-    out.push({ canvas: cropCanvas(warped, 0, 0, 0.30 * w, h), rotate: 90 });
-    return out.map(function (b) {
-      return { canvas: rotateCanvas(b.canvas, b.rotate), rotate: b.rotate };
-    });
-  }
-
-  function cropCanvas(src, x0, y0, x1, y1) {
-    var c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(x1 - x0));
-    c.height = Math.max(1, Math.round(y1 - y0));
-    c.getContext('2d').drawImage(src, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-    return c;
+    return window.IDBands.numberBands(warped);
   }
 
   function rotateCanvas(src, deg) {
-    if (!deg) return src;
-    var rad = (deg * Math.PI) / 180;
-    var c = document.createElement('canvas');
-    var swap = Math.abs(deg) === 90;
-    c.width = swap ? src.height : src.width;
-    c.height = swap ? src.width : src.height;
-    var ctx = c.getContext('2d');
-    ctx.translate(c.width / 2, c.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(src, -src.width / 2, -src.height / 2);
-    return c;
+    return window.IDBands.rotateCanvas(src, deg);
   }
 
-  /* Dedicated number pass: digits only, one band at a time. A candidate is used
-     only when it parses as a real Egyptian number. */
+  /* Dedicated number pass, one band at a time.
+   *
+   * The glyph reader goes first: it compares each printed digit with locally
+   * rendered templates, which is the only thing that reads Arabic-Indic digits
+   * reliably (Tesseract's Arabic model names 1 of 10 of them). Tesseract's own
+   * digits-only pass still runs as the fallback for cards printed in Latin
+   * digits. A candidate is used only when it parses as a real Egyptian number. */
   function runNumberPass(side) {
     var bands = state.sides[side].bands || [];
     var best = null;
     var chain = Promise.resolve();
     bands.forEach(function (band) {
       chain = chain.then(function () {
+        var glyph = null;
+        try {
+          glyph = window.IDDigits && window.IDDigits.read(band.canvas);
+        } catch (e) {
+          glyph = null;
+        }
+        if (glyph && glyph.candidates && glyph.candidates.length) {
+          var pick = null;
+          for (var i = 0; i < glyph.candidates.length; i++) {
+            var parsed = window.IDParse.parse(glyph.candidates[i]);
+            if (!parsed.ok) continue;
+            // a candidate whose check digit also agrees is the one to trust
+            if (!parsed.warnings.length) { pick = parsed; break; }
+            if (!pick) pick = parsed;
+          }
+          if (pick && !best) best = { number: pick.digits };
+        }
         return window.IDOcr.recognize(band.canvas, { digitsOnly: true }).then(function (data) {
           var found = window.IDParse.findCandidates(data.text || '');
           found.forEach(function (c) {
@@ -399,55 +394,12 @@
   }
 
   function applyResult(side, data) {
-    // Keep each line's vertical position: Tesseract can emit a whole column of
-    // labels and then a whole column of values, and only geometry pairs them.
-    var lines = (data.lines && data.lines.length)
-      ? data.lines.map(function (l) {
-          var box = l.bbox;
-          return {
-            text: l.text,
-            x: box ? box.x0 : null,
-            y: box ? (box.y0 + box.y1) / 2 : null
-          };
-        })
-      : String(data.text || '').split('\n');
-
-    var keys = side === 'front' ? window.IDFields.FRONT_KEYS : window.IDFields.BACK_KEYS;
-
-    // Positional pass first: a real card prints no field labels, so geometry and
-    // fixed vocabularies carry the read. The label pass stays as a fallback for
-    // the printed specimens that do carry labels.
+    // One shared step for the page and the measurement harness: word boxes go to
+    // the positional reader, lines go to the label reader, and the number's state
+    // comes from real structural validation rather than a guess.
     var prepared = state.sides[side].prepared;
     var frame = { w: (prepared && prepared.width) || 0, h: (prepared && prepared.height) || 0 };
-    var boxed = (data.lines || []).map(function (l) {
-      var b = l.bbox || {};
-      return {
-        text: l.text,
-        x: b.x0, y: b.y0,
-        w: (b.x1 - b.x0) || 0, h: (b.y1 - b.y0) || 0
-      };
-    });
-    var slotHits = (window.IDSlots && frame.w && frame.h)
-      ? window.IDSlots.extract(boxed, side, frame)
-      : {};
-
-    var fields = window.IDFields.extract(lines, keys, true);
-    Object.keys(slotHits).forEach(function (key) {
-      var hit = slotHits[key];
-      fields[key] = {
-        value: hit.value,
-        status: window.IDFields.statusFor(key, hit.value, false, true),
-        source: hit.source
-      };
-    });
-
-    // The number field's state comes from real structural validation, not a guess.
-    // A number that is structurally valid but whose check digit disagrees is NOT
-    // presented as read: one wrong digit is exactly what that warning catches.
-    if (fields.number) {
-      var parsed = window.IDParse.parse(fields.number.value);
-      fields.number.status = (parsed.ok && parsed.warnings.length === 0) ? 'read' : 'check';
-    }
+    var fields = window.IDPipeline.merge(side, data, frame);
 
     state.sides[side] = {
       fields: fields,
