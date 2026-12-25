@@ -242,10 +242,10 @@ LANG_DIR=/tmp/tessdata-best node tools/score.mjs --samples /tmp/id-samples
 6. **The number.** Read glyph by glyph against locally rendered templates, then
    validated: checksum, birth date, governorate. See
    [Why the number needed its own reader](#why-the-number-needed-its-own-reader).
-6. **Number pass.** The 14-digit number gets its own pass: the top strip and
+7. **Number pass.** The 14-digit number gets its own pass: the top strip and
    both short edges, rotated to horizontal, read digits-only, and a candidate is
    kept only when it parses as a real number.
-7. **Field extraction.** Two passes. The first is positional: a real Egyptian
+8. **Field extraction.** Two passes. The first is positional: a real Egyptian
    card prints **no field labels**, so words are assigned to the field whose
    region of the card they fall in (`js/slots.js`), and the three fields with a
    fixed vocabulary - religion, marital status, gender - are read by the word
@@ -253,7 +253,7 @@ LANG_DIR=/tmp/tessdata-best node tools/score.mjs --samples /tmp/id-samples
    pass is the older label matcher (`js/fields.js`), kept as a fallback for
    printed specimens that do carry labels. Every value still carries the review
    flag described above.
-7. **Review.** Everything OCR produced is an editable field with a confidence
+9. **Review.** Everything OCR produced is an editable field with a confidence
    badge. Nothing is presented as fact.
 
 ## Install and run
@@ -292,7 +292,9 @@ node --test tests/*.test.mjs
 
 - **No authenticity check.** A printed or photoshopped fake reads exactly like a
   real card.
-- **Front side only.** The back of the card is not handled.
+- **Each side is a separate capture.** Front and back are read in separate runs, each with
+  its own corner correction and field set; there is no single two-sided pass, and the back
+  is only as good as its own photo.
 - **No batch mode**, no CSV export (JSON only).
 - **OCR of the printed fields is unreliable**, as measured above.
 - **The sample card is drawn in the browser** (`js/sample-card.js`) from invented
@@ -319,10 +321,10 @@ MIT (see `LICENSE`). Dependencies and data:
 
 - **الرقم الـ١٤ بيتفك بالحساب، مش بالـOCR**: تاريخ الميلاد، المحافظة، النوع، وخانة
   التحقق. النتيجة دقيقة ١٠٠٪ لو الرقم مكتوب صح.
-- **الاسم والعنوان**: بيتقروا بالـOCR وثقتهم ضعيفة. في ٨ صور تجريبية، الرقم طلع
-  صح ٠/٨، الاسم ٤/٨، العنوان ٠/٨. عشان كده كل خانة منهم قابلة للتعديل ومكتوب
+- **الاسم والعنوان**: بيتقروا بالـOCR وثقتهم ضعيفة. في ٨ صور تجريبية، الاسم طلع صح ٤/٤،
+  العنوان ٠/٤، والرقم ٢/٨. عشان كده كل خانة منهم قابلة للتعديل ومكتوب
   جنبها نسبة الثقة — راجعها قبل ما تعتمد عليها.
 - **خانة التحقق الأخيرة** مفيش لها طريقة رسمية منشورة. الطريقة الشائعة بتتعرض
   كتنبيه بس، ومش بترفض الرقم لو مش متوافقة.
-- الصورة مش بتطلع من الجهاز. أول مرة بس بينزّل محرك القراءة (حوالي ٥ ميجا) من
+- الصورة مش بتطلع من الجهاز. أول مرة بس بينزّل محرك القراءة (حوالي ١٢.٦ ميجا) من
   الإنترنت.
